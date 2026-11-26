@@ -1,6 +1,6 @@
 # 오디오 정답 처리 패키지 배포 원본
 
-현재 배포 원본은 `com.domicube.phoneme-matching/`이며 Music·Dinosaurs·Flower에 적용하는 최신 저장소 적용 버전은 **0.9.2-preview.2**입니다. 웹 단어 후보 판정 v7의 불완전 자모 및 명사 조사 처리를 포함합니다. 다른 콘텐츠의 설치본과 기존 실행 파일은 자동으로 갱신되지 않습니다.
+현재 배포 원본은 `com.domicube.phoneme-matching/`, 버전은 **0.9.3-preview.2**입니다. 10초 입력 마감과 최종 판정을 분리하고, 기존 음량 기준 미달 창을 추론 전에 생략합니다. 웹 단어 후보 판정 v7의 불완전 자모 및 명사 조사 처리를 유지합니다. Music·Dinosaurs·Flower의 연결·검증 기록은 [입력 마감 분리](../docs/UNITY_INPUT_FINALIZATION_2026-11-26.md)를 참조하세요. 기존 실행 파일은 다시 빌드해야 변경이 반영됩니다.
 최종 3에포크 모델과 웹 후처리 v7을 사용하는 패키지의 소스, README, CHANGELOG, 테스트를 함께 보관합니다. 기존 Music·Dinosaurs·Flower 정답 설정을 읽을 수 있습니다. 모델은 이전과 같은 문서 공용 파일을 재사용하며 재학습·모델 다운로드는 필요 없습니다.
 `../unity/Packages/com.domicube.phoneme-matching`는 이전 실험 작업 공간이며 현재 배포 원본이 아닙니다.
 
@@ -18,6 +18,8 @@
 자세한 동작은 [패키지 README](com.domicube.phoneme-matching/README.md), 변경 사항은 [CHANGELOG](com.domicube.phoneme-matching/CHANGELOG.md)를 확인하세요.
 
 ## 패키지 다시 만들기
+
+2026-11-25 무음 추론 생략 준비본은 `04_Models_and_Experiments/silence-skip-20261125/package/`에 생성합니다. 관련 PlayMode 59개와 실제 최종 모델 검사 1개를 통과했으며, 같은 실험 폴더의 `playmode.xml`, `real-model-test.xml`, `real-model.json`에 결과를 보관합니다. 모델 호출 20→0은 10초 무음 입력 조건이며, 게임/HMD 측정값은 아닙니다. 세 콘텐츠 적용·공개 배포·커밋·푸시는 별도 작업입니다. 동작·측정 범위는 [무음 구간 추론 생략](com.domicube.phoneme-matching/README.md#무음-구간-추론-생략)을 참고하세요.
 
 저장소 루트에서 Python 3.9 이상으로 실행합니다. 패키지 생성에는 표준 라이브러리만 필요합니다.
 

@@ -60,6 +60,8 @@ namespace DomiCube.PhonemeMatching
         public const double HopSeconds = 0.5;
         public const int SampleRate = 16000;
         public const int WindowSamples = 40000;
+        // Share the existing scoring gate with the session's pre-inference check.
+        public const double MinimumVoiceFraction = .04;
         private readonly Matcher _matcher;
         private readonly Dictionary<string, string> _families = new Dictionary<string, string>();
         private readonly Dictionary<string, List<string>> _ipa = new Dictionary<string, List<string>>();
@@ -131,7 +133,7 @@ namespace DomiCube.PhonemeMatching
             foreach (var target in _targets)
             {
                 var item = new WordCandidateScore { Target = target };
-                if (voiceFraction >= .04)
+                if (voiceFraction >= MinimumVoiceFraction)
                 {
                     foreach (var span in spans)
                     {
@@ -227,7 +229,7 @@ namespace DomiCube.PhonemeMatching
                 Normalization = candidate == null ? null : top.Normalization, BlockedBy = blocked,
                 SelectionReason = selectionReason,
                 DecisionReason = blocked != null ? "different_action" : ambiguous ? "ambiguous" :
-                    waiting ? "uncertain_check" : passed ? "confirming" : voiceFraction < .04 ? "no_voice" : "below_threshold",
+                    waiting ? "uncertain_check" : passed ? "confirming" : voiceFraction < MinimumVoiceFraction ? "no_voice" : "below_threshold",
                 TiedTargets = ambiguous ? leaders : new List<string>(), CandidateScores = scores
             };
             _elapsed = elapsedSeconds;

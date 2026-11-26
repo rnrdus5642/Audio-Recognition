@@ -76,8 +76,11 @@ namespace DomiCube.PhonemeMatching.Unity
         [Tooltip("확정에 필요한 연속 프레임 수. 1이면 무관한 발화도 통과합니다.")]
         [Range(1, 6)] public int Consecutive = 2;
 
-        [Tooltip("이 시간이 지나면 스스로 멈춥니다 (0이면 무제한).")]
+        [Tooltip("음성 입력 제한 시간. 마감 후 받은 음성의 판정을 완료합니다 (0이면 무제한).")]
         public float TimeoutSeconds = 30f;
+
+        [Tooltip("입력 마감 후 이 시간 동안 판정 진전이 없으면 입력 오류로 종료합니다. 답변 시간 초과와 구분됩니다.")]
+        [Min(1f)] public float FinalizationStallSeconds = 15f;
 
         [Tooltip("마이크 이름. 비우면 OS 기본 장치입니다. VR에서는 헤드셋 "
                  + "마이크를 지정해야 하는 경우가 많습니다 "
@@ -95,11 +98,13 @@ namespace DomiCube.PhonemeMatching.Unity
             new PronunciationConfirmedEvent();
 
         /// <summary>
-        /// Nothing was confirmed before <see cref="TimeoutSeconds"/> ran
-        /// out. A lesson needs this to offer another try; without it the
-        /// only way to notice is polling <see cref="IsListening"/>.
+        /// Input closed and all captured audio was judged without confirmation.
+        /// This may arrive after TimeoutSeconds because inference can still be pending.
         /// </summary>
         public UnityEvent OnTimedOut = new UnityEvent();
+
+        /// <summary>Capture ended; keep the question open and show a judging state.</summary>
+        public UnityEvent OnInputClosed = new UnityEvent();
 
         /// <summary>(단어, 점수, 연속 횟수) - 디버그 UI용.</summary>
         public FrameScoredEvent OnFrameScored = new FrameScoredEvent();
@@ -130,6 +135,8 @@ namespace DomiCube.PhonemeMatching.Unity
         private PronunciationSession _session;
         private MicrophoneRollingBuffer _mic;
         private Coroutine _loop;
+        private bool _inputClosed, _finalizationPaused;
+        private float _lastFinalizationProgressAt;
 
         // Bumped by every Listen/StopListening. A running loop carries the
         // value it started with, so a handler that stops or restarts the
@@ -138,6 +145,18 @@ namespace DomiCube.PhonemeMatching.Unity
         private int _generation;
 
         public bool IsListening => _loop != null;
+
+        /// <summary>IsListening stays true during finalization, including a paused finalization.</summary>
+        public bool IsFinalizing => _inputClosed;
+        public bool IsAcceptingAudio => IsListening && !_inputClosed;
+
+        /// <summary>Pause result delivery while retaining the captured answer and pending inference.</summary>
+        public void SetFinalizationPaused(bool paused)
+        {
+            if (!_inputClosed) return;
+            _finalizationPaused = paused;
+            _lastFinalizationProgressAt = Time.realtimeSinceStartup;
+        }
 
         /// <summary>Last confirmed feedback; cleared on the next Listen attempt.</summary>
         public PronunciationFeedback LastConfirmation { get; private set; }
@@ -219,6 +238,7 @@ namespace DomiCube.PhonemeMatching.Unity
             // must still leave the old attempt unable to fire the rest of
             // its events into the question it just tried to start.
             _generation++;
+            _inputClosed = _finalizationPaused = false;
             LastConfirmation = null;
             LastFrameScored = null;
             _diagnosticFrames.Clear();
@@ -294,6 +314,12 @@ namespace DomiCube.PhonemeMatching.Unity
                 _mic?.Start(string.IsNullOrEmpty(MicrophoneDevice)
                     ? null
                     : MicrophoneDevice);
+                // Microphone.Start and Session.Begin reset the buffer. Apply the
+                // capture cap afterwards so a late/burst pump cannot admit overtime audio.
+                if (float.IsNaN(TimeoutSeconds) || float.IsInfinity(TimeoutSeconds))
+                    throw new ArgumentOutOfRangeException(nameof(TimeoutSeconds));
+                if (TimeoutSeconds > 0)
+                    _session.SetInputSampleLimit((long)Math.Ceiling(TimeoutSeconds * AudioWindowBuffer.TargetSampleRate));
             }
             catch
             {
@@ -321,6 +347,7 @@ namespace DomiCube.PhonemeMatching.Unity
             }
 
             _session?.End();
+            _inputClosed = _finalizationPaused = false;
 
             // Only release a microphone owned by Listen(). ListenFrom() never owns it.
             _mic?.Dispose();
@@ -418,6 +445,9 @@ namespace DomiCube.PhonemeMatching.Unity
         private IEnumerator ListenLoop(int generation)
         {
             float started = Time.realtimeSinceStartup;
+            float inputSeconds = TimeoutSeconds; // Freeze this question's limit.
+            float stallSeconds = FinalizationStallSeconds;
+            if (!(stallSeconds > 0) || float.IsInfinity(stallSeconds)) stallSeconds = 15f;
 
             // A device/model failure stops listening and is logged. The game
             // detects IsListening=false and enters its input-error/retry state.
@@ -438,7 +468,24 @@ namespace DomiCube.PhonemeMatching.Unity
 
                 try
                 {
-                    _mic?.Pump();
+                    if (!_session.IsInputComplete) _mic?.Pump();
+                    if (!_inputClosed && inputSeconds > 0 && Time.realtimeSinceStartup - started >= inputSeconds)
+                    {
+                        _inputClosed = true;
+                        _lastFinalizationProgressAt = Time.realtimeSinceStartup;
+                        OnInputClosed.Invoke();
+                    }
+                    // Device callbacks may deliver the last pre-deadline samples
+                    // after the wall clock closes. Wait for the exact capped PCM
+                    // prefix, not an arbitrary grace delay. No later sample can
+                    // enter the buffer. A stalled producer takes the error path.
+                    if (generation == _generation && _inputClosed && !_session.IsInputComplete && _session.HasReceivedInputLimit)
+                    {
+                        _session.CompleteInput();
+                        // Only the owned microphone stops; external continuous capture
+                        // belongs to the app. Its sealed answer buffer rejects new PCM.
+                        _mic?.Stop();
+                    }
                 }
                 catch (Exception e)
                 {
@@ -447,13 +494,8 @@ namespace DomiCube.PhonemeMatching.Unity
                     failed = true;
                 }
 
-                // Pending inference cannot extend the question deadline. Capture
-                // continues every frame, even while GPU work spans several frames.
-                if (!failed && TimedOut(started))
-                {
-                    timedOut = true;
-                    break;
-                }
+                if (generation != _generation) yield break;
+                if (!failed && _finalizationPaused) continue;
 
                 if (!failed)
                 {
@@ -471,6 +513,7 @@ namespace DomiCube.PhonemeMatching.Unity
                         // cleanup belongs to whoever did it.
                         yield break;
                     }
+                    if (step == Step.Scored) _lastFinalizationProgressAt = Time.realtimeSinceStartup;
                 }
 
                 if (failed)
@@ -478,11 +521,16 @@ namespace DomiCube.PhonemeMatching.Unity
                     break;
                 }
 
-                // Checked on every poll, so a silent room still times out.
-                if (TimedOut(started))
+                // Collect completed results BEFORE deciding there is no answer.
+                if (_inputClosed && _session.IsInputComplete && !_session.HasPendingAudio)
                 {
                     timedOut = true;
                     break;
+                }
+                if (_inputClosed && Time.realtimeSinceStartup - _lastFinalizationProgressAt >= stallSeconds)
+                {
+                    Debug.LogError("[PronunciationListener] 음성 판정 응답이 중단되었습니다. 입력 장치와 모델을 확인하세요.", this);
+                    break; // Technical failure, never OnTimedOut.
                 }
             }
 
@@ -514,12 +562,6 @@ namespace DomiCube.PhonemeMatching.Unity
             }
 
             OnConfirmed.Invoke(feedback.TargetText, (float)feedback.Score);
-        }
-
-        private bool TimedOut(float started)
-        {
-            return TimeoutSeconds > 0f
-                && Time.realtimeSinceStartup - started > TimeoutSeconds;
         }
 
         private void OnDisable()

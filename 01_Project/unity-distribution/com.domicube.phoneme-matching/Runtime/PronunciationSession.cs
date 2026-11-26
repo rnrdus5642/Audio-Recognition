@@ -39,6 +39,10 @@ namespace DomiCube.PhonemeMatching
         public double AudioRms;
         public double AudioPeak;
 
+        /// <summary>The orthographic audio gate rejected this window before inference.
+        /// The frame still advances the audio clock and expires confirmation evidence.</summary>
+        public bool InferenceSkipped;
+
         /// <summary>Why this frame did or did not confirm; never a pronunciation diagnosis.</summary>
         public OrthographicWordResult WordDecision;
 
@@ -109,6 +113,26 @@ namespace DomiCube.PhonemeMatching
         private double _pendingVoiceFraction;
 
         public bool IsRecognitionPending => _pendingRecognition != null;
+
+        /// <summary>Queued audio or a result that still needs to be collected.</summary>
+        public bool HasPendingAudio => IsRecognitionPending || (_buffer != null && _buffer.PendingFrames > 0);
+        public bool IsInputComplete => _buffer == null || _buffer.IsInputComplete;
+        public bool HasReceivedInputLimit => _buffer == null || !_buffer.HasInputSampleLimit || _buffer.InputSampleLimitReached;
+
+        public void SetInputSampleLimit(long samples) => _buffer?.SetInputSampleLimit(samples);
+
+        /// <summary>End capture without cancelling inference or clearing queued frames.</summary>
+        public void CompleteInput()
+        {
+            int required = _consecutive;
+            if (_candidates != null)
+                foreach (var answer in _candidates)
+                    required = Math.Max(required, answer.ConfirmationFrames ?? _consecutive);
+            // A word ending at the capture boundary may decode only after a hop
+            // of right-hand silence. Then retain the normal confirmation count
+            // on shifted windows; never count the unfinished boundary result twice.
+            _buffer?.CompleteInput(required);
+        }
 
         /// <param name="buffer">
         /// Optional. When given, <see cref="Begin"/> clears it and
@@ -289,6 +313,8 @@ namespace DomiCube.PhonemeMatching
             if (_recognizer is IAsyncPhonemeRecognizer asynchronous && asynchronous.IsRecognizing)
                 throw new InvalidOperationException("The recognizer is still draining an earlier question.");
             double voiceFraction = ValidateWindow(audioWindow16kMono);
+            if (ShouldSkipInference(voiceFraction))
+                return ScoreSilence(audioWindow16kMono, elapsedAudioSeconds, voiceFraction);
             _recognizer.RecognizeWithText(audioWindow16kMono, out string text, out var phonemes);
             return ScoreRecognition(audioWindow16kMono, elapsedAudioSeconds, text, phonemes, voiceFraction);
         }
@@ -309,6 +335,21 @@ namespace DomiCube.PhonemeMatching
                 throw new ArgumentException("Orthographic word recognition requires 40000 samples of 16kHz mono PCM.");
             // Validate PCM before inference, including the asynchronous path.
             return _wordPolicy != null ? OrthographicWordPolicy.VoiceFraction(audioWindow16kMono) : 0;
+        }
+
+        private bool ShouldSkipInference(double voiceFraction)
+            => _wordPolicy != null && voiceFraction < OrthographicWordPolicy.MinimumVoiceFraction;
+
+        private FrameScore ScoreSilence(float[] audioWindow16kMono, double elapsedAudioSeconds,
+            double voiceFraction)
+        {
+            // No recognition result exists for this hop. Never reuse the previous
+            // text or acoustic evidence. An empty result preserves the policy's
+            // single uncertain gap, but cannot add a confirmation or stop time.
+            var frame = ScoreRecognition(audioWindow16kMono, elapsedAudioSeconds,
+                string.Empty, null, voiceFraction);
+            frame.InferenceSkipped = true;
+            return frame;
         }
 
         private FrameScore ScoreRecognition(float[] audioWindow16kMono, double elapsedAudioSeconds,
@@ -511,6 +552,16 @@ namespace DomiCube.PhonemeMatching
                     // question's captured hops queued until that work is safe to reuse.
                     if (asynchronous.IsRecognizing || !_buffer.TryReadFrame(out _pendingHop)) return false;
                     _pendingVoiceFraction = ValidateWindow(_pendingHop.Window);
+                    if (ShouldSkipInference(_pendingVoiceFraction))
+                    {
+                        var silentHop = _pendingHop;
+                        _pendingHop = null;
+                        frame = ScoreSilence(silentHop.Window,
+                            silentHop.EndSampleIndex / (double)AudioWindowBuffer.TargetSampleRate,
+                            _pendingVoiceFraction);
+                        frame.EndSampleIndex = silentHop.EndSampleIndex;
+                        return true;
+                    }
                     _pendingCancellation = new CancellationTokenSource();
                     _pendingRecognition = asynchronous.RecognizeAsync(_pendingHop.Window, _pendingCancellation.Token)
                         ?? throw new InvalidOperationException("Recognizer returned no task.");

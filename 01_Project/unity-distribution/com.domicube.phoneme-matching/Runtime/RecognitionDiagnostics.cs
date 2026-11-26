@@ -38,7 +38,8 @@ namespace DomiCube.PhonemeMatching
                     ["other_action_score"] = best?.CompetitorScore,
                     ["streak"] = frame.Streak,
                     ["required_frames"] = frame.RequiredFrames,
-                    ["confirmed"] = frame.Confirmed
+                    ["confirmed"] = frame.Confirmed,
+                    ["inference_skipped"] = frame.InferenceSkipped
                 });
                 if (frame.WordDecision != null)
                     ((JObject)rows[rows.Count - 1])["web_word_policy"] = JObject.FromObject(frame.WordDecision);

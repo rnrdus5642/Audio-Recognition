@@ -73,6 +73,9 @@ namespace DomiCube.PhonemeMatching
         private long _appended;
         private long _nextBoundary;
         private bool _overflowed;
+        private bool _inputComplete;
+        private long _captured;
+        private long _inputSampleLimit = long.MaxValue;
 
         /// <param name="windowSeconds">
         /// Must match the length the acoustic model expects - a
@@ -134,10 +137,50 @@ namespace DomiCube.PhonemeMatching
         /// <summary>Unread frames allowed before the queue faults.</summary>
         public int MaxPendingFrames => _maxPendingFrames;
 
-        /// <summary>16 kHz samples appended since the last Reset.</summary>
+        /// <summary>16 kHz analysis samples, including closing silence, since Reset.</summary>
         public long AppendedSamples
         {
             get { lock (_gate) { return _appended; } }
+        }
+
+        /// <summary>Real input samples; closing silence never increases this count.</summary>
+        public long CapturedSamples { get { lock (_gate) { return _captured; } } }
+
+        public bool IsInputComplete { get { lock (_gate) { return _inputComplete; } } }
+        public bool HasInputSampleLimit { get { lock (_gate) { return _inputSampleLimit != long.MaxValue; } } }
+        public bool InputSampleLimitReached { get { lock (_gate) { return _captured >= _inputSampleLimit; } } }
+
+        /// <summary>Set before appending, after Reset. Bursts crossing this boundary are clipped.</summary>
+        public void SetInputSampleLimit(long samples)
+        {
+            if (samples < 0) throw new ArgumentOutOfRangeException(nameof(samples));
+            lock (_gate)
+            {
+                if (_captured != 0 || _inputComplete)
+                    throw new InvalidOperationException("Set the input limit before capture starts.");
+                _inputSampleLimit = samples;
+            }
+        }
+
+        /// <summary>
+        /// Seal real input, finish a partial hop with zeros, then shift by a bounded
+        /// number of silent hops so the last utterance gets its normal confirmation
+        /// windows. No live audio or duplicate window is added. Idempotent.
+        /// </summary>
+        public void CompleteInput(int trailingHops = 0)
+        {
+            if (trailingHops < 0 || trailingHops > _maxPendingFrames)
+                throw new ArgumentOutOfRangeException(nameof(trailingHops));
+            lock (_gate)
+            {
+                if (_inputComplete) return;
+                _inputComplete = true;
+                if (_hopSamples <= 0 || _captured == 0 || _overflowed) return;
+                int partial = _appended % _hopSamples == 0 ? 0 : (int)(_nextBoundary - _appended);
+                if (partial > 0) AppendLocked(new float[partial], partial);
+                for (int i = 0; i < trailingHops && !_overflowed; i++)
+                    AppendLocked(new float[_hopSamples], _hopSamples);
+            }
         }
 
         /// <summary>Frames waiting to be read.</summary>
@@ -189,33 +232,41 @@ namespace DomiCube.PhonemeMatching
 
             lock (_gate)
             {
-                if (_hopSamples <= 0)
-                {
-                    WriteLocked(resampled, 0, resampled.Length);
-                    _appended += resampled.Length;
-                    return;
-                }
+                if (_inputComplete) return;
+                int count = (int)Math.Min(resampled.Length, _inputSampleLimit - _captured);
+                _captured += count;
+                AppendLocked(resampled, count);
+            }
+        }
 
-                int offset = 0;
-                while (offset < resampled.Length)
+        private void AppendLocked(float[] samples, int count)
+        {
+            if (_hopSamples <= 0)
+            {
+                WriteLocked(samples, 0, count);
+                _appended += count;
+                return;
+            }
+
+            int offset = 0;
+            while (offset < count)
+            {
+                // Never write past the next boundary. The frame taken
+                // there has to be the window as it stood at that
+                // sample, not the newest one - otherwise one chunk
+                // carrying three hops would score the same window
+                // three times, and merging chunks would change the
+                // answer, which is the whole bug this replaces.
+                int room = (int)Math.Min(
+                    (long)(count - offset),
+                    _nextBoundary - _appended);
+                WriteLocked(samples, offset, room);
+                offset += room;
+                _appended += room;
+                if (_appended >= _nextBoundary)
                 {
-                    // Never write past the next boundary. The frame taken
-                    // there has to be the window as it stood at that
-                    // sample, not the newest one - otherwise one chunk
-                    // carrying three hops would score the same window
-                    // three times, and merging chunks would change the
-                    // answer, which is the whole bug this replaces.
-                    int room = (int)Math.Min(
-                        (long)(resampled.Length - offset),
-                        _nextBoundary - _appended);
-                    WriteLocked(resampled, offset, room);
-                    offset += room;
-                    _appended += room;
-                    if (_appended >= _nextBoundary)
-                    {
-                        EnqueueLocked();
-                        _nextBoundary += _hopSamples;
-                    }
+                    EnqueueLocked();
+                    _nextBoundary += _hopSamples;
                 }
             }
         }
@@ -382,6 +433,9 @@ namespace DomiCube.PhonemeMatching
                 _appended = 0;
                 _nextBoundary = _hopSamples;
                 _overflowed = false;
+                _inputComplete = false;
+                _captured = 0;
+                _inputSampleLimit = long.MaxValue;
             }
         }
 
