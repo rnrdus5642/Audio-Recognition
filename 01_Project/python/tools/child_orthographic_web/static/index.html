@@ -5,31 +5,62 @@
   <title>음성 인식 테스트 · 원문 자모 모델</title>
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/shared-answers.js" defer></script>
   <script src="/assets/game.js" defer></script>
+  <script src="/assets/sentence-endpoint.js" defer></script>
+  <script src="/assets/sentence.js" defer></script>
+  <script src="/assets/modes.js" defer></script>
 </head>
 <body>
   <header class="topbar"><a class="brand" href="/" aria-label="음성 인식 테스트 홈"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>음성 인식 테스트</a><span class="local-tag"><span></span>이 PC에서 처리</span></header>
   <main>
     <section class="intro"><div><p class="eyebrow">ORTHOGRAPHIC JAMO · MODEL TEST</p><h1>새 모델의 인식 성능을<br>직접 확인하세요.</h1><p class="intro-copy">현재 인식한 텍스트와 정답 판정을 함께 확인하세요.</p></div><div class="model-card"><span class="model-label">현재 테스트 모델</span><strong id="epoch-label">모델 확인 중</strong><span class="status" id="model-status" role="status"><i></i><span>모델 준비 중</span></span><small id="device-label">실행 장치 확인 중</small></div></section>
-    <div class="workspace">
+    <section class="panel shared-answers" id="shared-answers" aria-labelledby="answers-heading">
+      <div class="section-heading"><h2 id="answers-heading">공통 정답 관리</h2><span class="mode-badge">세 모드 함께 사용</span></div>
+      <p class="field-note">단어를 한 번 등록하면 모든 모드에서 가져다 쓸 수 있습니다. 설정은 이 PC에 저장됩니다.</p>
+      <div class="answers-grid">
+        <div>
+          <div class="form-row"><label class="reference-label" id="game-targets-label" for="game-targets">공통 정답 단어 <span><span id="game-target-count">0</span>/20개</span><textarea id="game-targets" rows="2" maxlength="500" placeholder="양손, 실로폰채, 들어&#10;쉼표 또는 줄바꿈으로 구분" autocomplete="off" aria-describedby="answers-words-help" disabled></textarea></label></div>
+          <p class="field-note" id="answers-words-help">한단어: 목록 중 하나 · 두단어: 목록에서 고른 두 개</p>
+        </div>
+        <div>
+          <div class="form-row"><label class="reference-label" for="sentence-reference">공통 정답 문장 <span>다단어에서 사용</span><textarea id="sentence-reference" rows="2" maxlength="300" placeholder="양손으로 실로폰채를 들어" aria-describedby="answers-sentence-help" disabled></textarea></label></div>
+          <p class="field-note" id="answers-sentence-help">아래 단어를 누르면 문장에 넣습니다. 문장 속 글자를 선택해 단어로 추가할 수도 있습니다.</p>
+          <div id="answers-word-buttons" class="answers-word-buttons" aria-label="공통 단어를 정답 문장에 넣기"></div>
+          <button type="button" class="text-button answers-selection" id="answers-add-selection" disabled>선택한 글자를 공통 단어로 추가</button>
+        </div>
+      </div>
+      <div class="answers-toolbar"><p id="answers-status" class="field-note" role="status" aria-live="polite">공통 정답을 불러오는 중…</p><button type="button" class="text-button" id="answers-reload" hidden>저장된 설정 불러오기</button><button type="button" class="primary" id="answers-save" disabled>공통 정답 저장</button></div>
+    </section>
+    <div class="mode-switcher">
+      <div class="mode-tabs" role="tablist" aria-label="정답 판정 모드" aria-describedby="mode-switch-note">
+        <button type="button" class="mode-tab" id="mode-tab-single" role="tab" aria-selected="true" aria-controls="mode-panel-single" tabindex="0">한단어 모드</button>
+        <button type="button" class="mode-tab" id="mode-tab-double" role="tab" aria-selected="false" aria-controls="mode-panel-double" tabindex="-1">두단어 모드</button>
+        <button type="button" class="mode-tab" id="mode-tab-multi" role="tab" aria-selected="false" aria-controls="mode-panel-multi" tabindex="-1">다단어 모드 <span class="mode-badge">문장 판정</span></button>
+      </div>
+      <p class="mode-switch-note" id="mode-switch-note" role="status" hidden>듣기를 마치면 다른 모드로 이동할 수 있습니다.</p>
+    </div>
+    <section class="mode-panel" id="mode-panel-single" role="tabpanel" aria-labelledby="mode-tab-single" tabindex="0">
+      <div class="workspace" id="word-workspace">
       <div class="main-column">
         <section class="panel input-panel" aria-labelledby="input-heading">
-          <div class="section-heading"><span class="step">01</span><h2 id="input-heading">정답 판정</h2><span class="quiet">후보 중 한 단어 판정</span></div>
-          <div class="form-row"><label class="reference-label" id="game-targets-label" for="game-targets">정답 후보 <span>필수 · <span id="game-target-count">0</span>/20개</span><textarea id="game-targets" rows="2" maxlength="500" placeholder="책, 사과, 자동차&#10;쉼표 또는 줄바꿈으로 구분" autocomplete="off" aria-describedby="game-targets-help"></textarea></label><label class="age-label" for="age">화자 연령 <select id="age"><option value="unknown">미지정</option><option value="3">3세</option><option value="4">4세</option><option value="5">5세</option><option value="6">6세</option><option value="adult">성인</option></select></label></div>
-          <p id="game-targets-help" class="field-note">단어만 말하거나 문장 속에 넣어서 말해도 됩니다. 예: 정답이 사과라면 “이건 사과인 거 같아요”. 끝의 물음표는 생략해 비교합니다.</p>
-          <p class="field-note">정답은 인식 후 비교에만, 연령은 기록에만 사용됩니다. 모든 연령에 같은 모델을 사용합니다.</p>
+          <div class="section-heading"><span class="step">01</span><h2 id="input-heading">정답 판정</h2><span class="quiet" id="mode-judgment-label">후보 중 한 단어 판정</span></div>
+          <div class="form-row"><div class="double-targets" id="double-targets" hidden><label for="double-target-first">첫 번째 정답<select id="double-target-first" aria-describedby="game-targets-help" disabled></select></label><label for="double-target-second">두 번째 정답<select id="double-target-second" aria-describedby="game-targets-help" disabled></select></label></div></div>
+          <p id="game-targets-help" class="field-note">위의 공통 정답 단어 전체를 후보로 사용합니다. 단어만 말하거나 문장 속에 넣어서 말해도 됩니다.</p>
+          <p class="field-note">정답은 음성을 인식한 후 비교하는 데 사용됩니다.</p>
           <div id="game-panel">
             <div class="game-topline"><span class="game-state" id="game-state" role="status">준비</span><span id="game-time">0.0초 · 시간 제한 없음</span></div>
             <div class="game-observation">
               <div class="game-transcript"><div class="game-text-topline"><span>현재 인식 텍스트</span><span id="game-text-state">대기</span></div><p id="game-heard" class="placeholder" aria-live="polite" aria-atomic="true">듣기를 시작하면 여기에 표시됩니다.</p><p class="game-text-help">말하는 동안 인식 결과가 갱신됩니다.</p></div>
               <div class="game-card" id="game-card"><span class="small-label" id="game-prompt">후보 중 한 단어를 말해 보세요</span><strong id="game-target">정답 후보를 입력하세요</strong><div id="game-candidates" class="game-candidates" aria-label="정답 후보 목록" hidden></div><p id="game-instruction">단어를 입력하고 듣기를 시작하세요.</p></div>
             </div>
+            <div id="double-progress" class="double-progress" aria-live="polite" aria-label="단어별 확인 상태" hidden></div>
             <canvas id="game-waveform" width="600" height="52" aria-label="정답 판정 마이크 음성 파형"></canvas>
-            <div class="game-progress"><span>확인 횟수</span><div id="game-dots" aria-hidden="true"></div><strong id="game-streak">0 / 2</strong></div>
+            <div class="game-progress"><span id="game-progress-label">확인 횟수</span><div id="game-dots" aria-hidden="true"></div><strong id="game-streak">0 / 2</strong></div>
             <button class="primary game-button" id="game-record" aria-pressed="false" disabled><span id="game-label">듣기 시작</span><span aria-hidden="true">↗</span></button>
-            <p class="game-help">같은 후보를 여러 번 확인하면 자동으로 멈춥니다.<br>짧은 인식 흔들림은 한 번 기다리고, 다른 단어가 들리면 다시 확인합니다.</p>
+            <p class="game-help" id="game-help">같은 후보를 여러 번 확인하면 자동으로 멈춥니다.<br>짧은 인식 흔들림은 한 번 기다리고, 다른 단어가 들리면 다시 확인합니다.</p>
             <details class="game-settings"><summary>판정 설정 <span>초기 테스트 기준</span></summary><div class="game-settings-grid"><label for="game-threshold">유사도 기준 <output id="game-threshold-value">85점</output><input id="game-threshold" type="range" min="70" max="100" value="85" step="1"></label><label for="game-consecutive">확인 횟수<select id="game-consecutive"><option value="2">2회</option><option value="3">3회</option><option value="4">4회</option></select></label></div><p>시간 제한 없이 듣습니다. 정답을 확인하면 자동으로 멈추고, 언제든 듣기 중지를 누를 수 있습니다.</p><p>기준을 낮추면 비슷한 발음을 더 허용합니다. 현재 값은 새 모델로 조정 중이며, 점수는 정답 확률이나 발음 평가 점수가 아닙니다.</p></details>
-            <details class="game-debug"><summary>후보별 점수 보기</summary><p><span>비교 후보</span><strong id="game-leading">—</strong></p><p><span>비교한 인식 부분</span><strong id="game-matched-text">—</strong></p><p><span>판정 상태</span><strong id="game-decision-reason">—</strong></p><p><span>소리 유사도</span><strong id="game-score">—</strong></p><table class="candidate-scores" id="game-scores-table" hidden><caption>최근 검사 후보별 점수</caption><thead><tr><th scope="col">후보</th><th scope="col">유사도</th></tr></thead><tbody id="game-candidate-scores"></tbody></table><small>최근 2.5초 음성을 0.5초마다 인식합니다. 문장 중간의 단어도 비교하며, 사과를·사과인거처럼 명사 뒤에 붙은 정해진 조사·어미를 분리합니다. 물고기에서 물을 잘라내지는 않습니다. 문장 중간의 한 글자 정답은 같은 발음일 때만 인정합니다. 서로 다른 위치에 정답이 여러 개면 뒤에 나온 정답을 선택합니다. 같은 소리를 여러 후보로 해석한 경우나 다른 동작으로 인식한 경우는 보류합니다.</small></details>
+            <details class="game-debug"><summary>후보별 점수 보기</summary><p><span>비교 후보</span><strong id="game-leading">—</strong></p><p><span>비교한 인식 부분</span><strong id="game-matched-text">—</strong></p><p><span>판정 상태</span><strong id="game-decision-reason">—</strong></p><p><span>소리 유사도</span><strong id="game-score">—</strong></p><table class="candidate-scores" id="game-scores-table" hidden><caption>최근 검사 후보별 점수</caption><thead><tr><th scope="col">후보</th><th scope="col">유사도</th></tr></thead><tbody id="game-candidate-scores"></tbody></table><small>최근 2.5초 음성을 0.5초마다 인식합니다. 문장 중간의 단어도 비교하며, 사과를·사과인거처럼 명사 뒤에 붙은 정해진 조사·어미를 분리합니다. 물고기에서 물을 잘라내지는 않습니다. 문장 중간의 한 글자 정답은 같은 발음일 때만 인정합니다. <span id="game-selection-help">서로 다른 위치에 정답이 여러 개면 뒤에 나온 정답을 선택합니다.</span> 같은 소리를 여러 후보로 해석한 경우나 다른 동작으로 인식한 경우는 보류합니다.</small></details>
             <div id="game-recovery" class="game-recovery" hidden></div>
           </div>
           <p class="message" id="message" role="status" aria-live="polite"></p>
@@ -37,7 +68,48 @@
         <section class="panel result-panel" aria-labelledby="result-heading"><div class="section-heading"><span class="step">02</span><h2 id="result-heading">저장된 테스트 결과</h2><span class="result-badge" id="result-badge">테스트 대기</span></div><div class="empty-result" id="empty-result"><span aria-hidden="true">Aa</span><p>테스트를 마치면 결과와 녹음이 여기에 저장됩니다.</p></div><div id="result" hidden><div class="text-result"><span class="small-label">저장된 구간의 인식 텍스트</span><p id="prediction"></p></div><div class="reference-result" id="reference-result" hidden><span class="small-label">입력한 정답</span><p id="reference-text"></p></div><div id="game-result" class="reference-result" hidden><span class="small-label">후보 판정 결과</span><p id="game-result-word"></p><p id="game-result-candidates"></p></div><div class="metrics"><div><span>글자 오류율 <abbr title="띄어쓰기를 제외한 글자의 삽입·삭제·치환 오류율. 낮을수록 좋으며 100%를 넘을 수 있습니다.">CER</abbr></span><strong id="cer">—</strong><small id="cer-note">정답을 입력하면 계산합니다.</small></div><div><span>처리 시간</span><strong id="latency">—</strong><small id="latency-note">CPU 추론 기준</small></div><div><span>녹음 길이</span><strong id="duration">—</strong><small>16kHz 모노로 분석</small></div></div><audio id="playback" controls preload="metadata" aria-label="분석한 음성 다시 듣기"></audio><details><summary>자모 출력 보기</summary><p class="jamo" id="jamo"></p></details></div></section>
       </div>
       <aside class="side-column"><section class="panel history-panel"><div class="section-heading"><h2>최근 테스트</h2><span class="count" id="history-count">0</span></div><p class="history-subtitle">이 모델로 직접 확인한 기록</p><div class="history-stats"><div><strong id="exact-count">—</strong><span>정답과 일치</span></div><div><strong id="history-cer">—</strong><span>기록 전체 CER</span></div></div><div id="history"><div class="history-empty">첫 번째 음성을 테스트해 보세요.<br>결과와 녹음이 여기에 쌓입니다.</div></div><button class="text-button" id="export" disabled>기록 내려받기 <span aria-hidden="true">↓</span></button></section><section class="reading-guide"><span class="guide-icon" aria-hidden="true">i</span><h3>결과는 이렇게 읽어 주세요</h3><p>정답 판정은 인식된 문장을 바탕으로 소리 유사도와 확인 횟수를 비교합니다.</p><p>CER는 <b>글자 오류율</b>입니다. 낮을수록 좋고, 단어 정답률이나 발음 점수와는 다릅니다.</p><p>처리 시간은 <b>현재 실행 장치 기준</b>입니다. Unity에서의 속도는 실행 기기에 따라 달라집니다.</p><p>녹음과 결과는 이 PC에 저장됩니다. 아래 기록은 전체 검증셋 성적이 아닙니다.</p></section></aside>
-    </div>
+      </div>
+    </section>
+    <section class="mode-panel" id="mode-panel-double" role="tabpanel" aria-labelledby="mode-tab-double" tabindex="0" hidden></section>
+    <section class="mode-panel" id="mode-panel-multi" role="tabpanel" aria-labelledby="mode-tab-multi" tabindex="0" hidden>
+      <div class="workspace">
+        <div class="main-column">
+          <section class="panel input-panel" aria-labelledby="sentence-heading">
+            <div class="section-heading"><span class="step">01</span><h2 id="sentence-heading">문장으로 말하기</h2><span class="mode-badge">초기 시험판</span></div>
+            <div class="sentence-current-answer"><span class="small-label">공통 설정의 정답 문장</span><p id="sentence-current-reference">위에서 정답 문장을 등록해 주세요.</p><small id="sentence-shared-words"></small></div>
+            <p class="field-note" id="sentence-help">문장이 완성되었는지, 정답의 의미와 맞는지를 각각 확인합니다. 짧은 동작 문장으로 시험해 주세요.</p>
+            <div class="sentence-readiness" id="sentence-model-state" role="status">문장 판정 모델 확인 중</div>
+            <div class="game-topline"><span class="game-state" id="sentence-state">준비</span><span id="sentence-time">0.0 / 15초</span></div>
+            <canvas id="sentence-waveform" width="600" height="52" aria-label="문장 녹음 음성 파형"></canvas>
+            <div class="sentence-actions"><button class="primary" id="sentence-record" aria-pressed="false" disabled><span id="sentence-record-label">문장 녹음 시작</span><span aria-hidden="true">↗</span></button><button type="button" class="text-button" id="sentence-cancel" hidden>취소</button></div>
+            <label class="sentence-auto-option"><input type="checkbox" id="sentence-auto-end" checked>말이 끝나면 자동 판정</label>
+            <p class="game-help" id="sentence-record-help">문장을 말한 뒤 약 1.5초 쉬면 자동으로 판정합니다.<br>직접 끝내려면 <b>말하기 완료</b>를 누르세요. 최대 15초까지 녹음합니다.</p>
+            <div id="sentence-summary" class="sentence-summary" role="status" aria-live="polite" aria-atomic="true" hidden><strong id="sentence-summary-title"></strong><p id="sentence-summary-heard"></p><p id="sentence-summary-corrected" hidden></p><p id="sentence-summary-checks"></p><p id="sentence-summary-feedback"></p></div>
+            <div class="sentence-upload"><label for="sentence-file">WAV 파일로 시험</label><input type="file" id="sentence-file" accept=".wav,audio/wav" disabled></div>
+            <details class="game-settings" id="sentence-text-panel" open><summary>문장을 직접 입력해 시험</summary><p>입력한 문장으로 문장 성립과 의미를 확인합니다. 공통 단어의 발음 매칭을 이용한 인식문 보정은 마이크·WAV 시험에 적용됩니다.</p><div class="form-row"><label class="reference-label" for="sentence-text">시험할 문장<textarea id="sentence-text" rows="2" maxlength="300" placeholder="예: 실로폰채를 두 손으로 들어요">실로폰채를 두 손으로 들어요</textarea></label></div><button class="primary sentence-text-button" id="sentence-check" disabled>문장 판정하기 <span aria-hidden="true">↗</span></button></details>
+            <p class="message" id="sentence-message" role="status" aria-live="polite"></p>
+            <div class="game-recovery" id="sentence-recovery" hidden><p>녹음은 남아 있습니다. 다시 전송하거나 파일로 보관할 수 있습니다.</p><button type="button" class="text-button" id="sentence-resend">같은 녹음 다시 판정</button><a id="sentence-download" download="sentence-recording.wav">녹음 내려받기</a></div>
+          </section>
+          <section class="panel result-panel" aria-labelledby="sentence-result-heading">
+            <div class="section-heading"><span class="step">02</span><h2 id="sentence-result-heading">문장 판정 결과</h2></div>
+            <div id="sentence-verdict" class="sentence-verdict"><strong id="sentence-verdict-title">두 가지 조건을 확인합니다</strong><p id="sentence-feedback">녹음하거나 문장을 입력하면 결과가 여기에 표시됩니다.</p></div>
+            <div class="text-result"><span class="small-label" id="sentence-heard-label">인식된 문장</span><p id="sentence-heard">—</p></div>
+            <div class="text-result sentence-correction" id="sentence-correction" hidden><span class="small-label">판정에 사용한 보정 문장</span><p id="sentence-corrected"></p><small id="sentence-correction-detail"></small></div>
+            <div class="sentence-checks">
+              <div class="sentence-check-card" id="sentence-grammar-card"><span>01 · 문장 성립</span><strong id="sentence-grammar">판정 전</strong><p id="sentence-grammar-detail">한 문장으로 완성되었는지 확인합니다.</p></div>
+              <div class="sentence-check-card" id="sentence-meaning-card"><span>02 · 의미 충족</span><strong id="sentence-meaning">판정 전</strong><p id="sentence-meaning-detail">정답에 담긴 내용과 조건을 확인합니다.</p></div>
+            </div>
+            <p id="sentence-result-reference" class="field-note"></p><p id="sentence-meta" class="field-note"></p>
+            <audio id="sentence-playback" controls preload="metadata" aria-label="전체 문장 녹음 다시 듣기" hidden></audio>
+            <details class="game-debug" id="sentence-debug" hidden><summary>판정 점수 보기</summary><p><span>문장 성립 점수</span><strong id="sentence-grammar-score">—</strong></p><p><span>의미 충족 점수</span><strong id="sentence-meaning-score">—</strong></p><small>각 판정 모델의 출력 점수입니다. 실제 정확도나 발음 점수를 뜻하지 않습니다.</small></details>
+          </section>
+        </div>
+        <aside class="side-column">
+          <section class="panel history-panel"><div class="section-heading"><h2>최근 문장 녹음</h2><span class="count" id="sentence-history-count">0</span></div><p class="history-subtitle">전체 녹음과 두 가지 판정 결과</p><div id="sentence-history"><div class="history-empty">문장을 녹음하면 기록이 여기에 쌓입니다.</div></div></section>
+          <section class="reading-guide"><span class="guide-icon" aria-hidden="true">i</span><h3>두 조건을 모두 통과해야 정답</h3><p>“실로폰채를 들어”는 완성된 문장이지만, 정답에 <b>‘양손으로’</b>가 있다면 그 조건도 충족해야 합니다.</p><p>초기 시험 모델입니다. 실제 아동 발화 정확도는 아직 검증하지 않았습니다. 애매한 결과는 <b>판정 보류</b>로 표시합니다.</p><p>문장과 녹음은 이 PC에서 처리됩니다. 인식된 문장이 실제로 말한 내용과 같은지도 확인해 주세요.</p></section>
+        </aside>
+      </div>
+    </section>
     <footer><span>3–6세 원문 라벨 학습 · 자모 출력 → 한글 조합</span><span id="model-fingerprint"></span></footer>
   </main>
 </body>

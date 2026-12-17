@@ -1,16 +1,24 @@
 'use strict';
 
 window.WordGame = (() => {
-  const fields = ['game-threshold', 'game-consecutive'];
+  const fields = ['game-threshold', 'game-consecutive', 'double-target-first', 'double-target-second'];
   const waveform = $('game-waveform'), drawing = waveform.getContext('2d');
-  let state = null;
+  let state = null, mode = 'single';
 
   function targets() {
+    if (mode === 'double') return ['double-target-first', 'double-target-second']
+      .map(id => $(id).value.normalize('NFC').trim().replace(/[?？]+$/, '').trim());
     return [...new Set($('game-targets').value.normalize('NFC').split(/[,\n\r]+/)
       .map(word => word.trim()).filter(Boolean).map(word => word.replace(/[?？]+$/, '').trim()))];
   }
 
   function displayTargets(words, accepted = '') {
+    if (mode === 'double') {
+      $('game-prompt').textContent = '두 단어를 모두 말해 주세요 · 순서 무관';
+      $('game-target').textContent = words.every(Boolean) ? words.join(' + ') : '공통 단어에서 두 개를 선택하세요';
+      $('game-candidates').hidden = true;
+      return;
+    }
     $('game-prompt').textContent = accepted ? '확인한 정답' : words.length > 1 ? '후보 중 한 단어를 말해 보세요' : '이 단어를 말해 보세요';
     $('game-target').textContent = accepted || (words.length > 1 ? '어떤 단어가 들릴까요?' : words[0] || '정답 후보를 입력하세요');
     const list = $('game-candidates'); list.replaceChildren(); list.hidden = words.length < 2;
@@ -34,7 +42,7 @@ window.WordGame = (() => {
 
   function controls() {
     const active = !!state?.active;
-    $('game-record').disabled = active ? !state.capturing : !ready;
+    $('game-record').disabled = active ? !state.capturing : !ready || !window.SharedAnswers?.canUse(mode);
     $('game-record').setAttribute('aria-pressed', String(!!state?.capturing));
     $('game-label').textContent = active ? (state.capturing ? '듣기 중지' : state.stopping ? '결과 정리 중…' : '마이크 연결 중…') : state?.completed ? '다시 듣기' : '듣기 시작';
     fields.forEach(id => $(id).disabled = active);
@@ -50,15 +58,36 @@ window.WordGame = (() => {
     }
   }
 
+  function displayWordProgress(words) {
+    const parent = $('double-progress');
+    parent.hidden = mode !== 'double';
+    if (mode !== 'double') return;
+    const cards = words.map((word, index) => {
+      const card = document.createElement('div');
+      card.className = `word-progress${word.confirmed ? ' confirmed' : ''}`;
+      const label = document.createElement('strong');
+      label.textContent = word.target || `${index + 1}번째 정답`;
+      const status = document.createElement('span');
+      status.textContent = word.confirmed ? '✓ 확인 완료' : word.streak ? `${word.streak} / ${word.required}회 확인 중` : '말소리 대기';
+      card.append(label, status);
+      return card;
+    });
+    // Avoid repeating identical live-region announcements at every audio hop.
+    const signature = JSON.stringify(words.map(word => [word.target, word.confirmed, word.streak, word.required]));
+    if (parent.dataset.progress !== signature) {
+      parent.replaceChildren(...cards); parent.dataset.progress = signature;
+    }
+    counter(words.filter(word => word.confirmed).length, 2);
+  }
+
   function setup() {
     if (state?.active) return;
     const words = targets();
-    $('game-target-count').textContent = String(words.length);
     displayTargets(words);
     $('game-threshold-value').textContent = `${$('game-threshold').value}점`;
     $('game-time').textContent = '0.0초 · 시간 제한 없음';
     $('game-state').textContent = '준비'; $('game-card').className = 'game-card';
-    $('game-instruction').textContent = words.length > 1 ? '목록에서 원하는 단어 하나를 말하면 확인합니다.' : '단어 하나를 말하면 정답인지 확인합니다.';
+    $('game-instruction').textContent = mode === 'double' ? '두 단어를 따로 말하거나 이어서 말해 주세요. 확인한 단어는 유지됩니다.' : words.length > 1 ? '목록에서 원하는 단어 하나를 말하면 확인합니다.' : '단어 하나를 말하면 정답인지 확인합니다.';
     $('game-heard').textContent = '듣기를 시작하면 여기에 표시됩니다.';
     $('game-heard').classList.add('placeholder'); $('game-text-state').textContent = '대기';
     $('game-score').textContent = '—';
@@ -66,6 +95,31 @@ window.WordGame = (() => {
     $('game-matched-text').textContent = '—';
     $('game-decision-reason').textContent = '—';
     counter(0, Number($('game-consecutive').value));
+    displayWordProgress(words.map(target => ({ target, confirmed: false, streak: 0, required: Number($('game-consecutive').value) })));
+  }
+
+  function setMode(next) {
+    if (state?.active || mode === next) return;
+    if (state?.recoveryUrl) URL.revokeObjectURL(state.recoveryUrl);
+    state = null; mode = next;
+    const double = mode === 'double';
+    $('double-targets').hidden = !double;
+    $('mode-judgment-label').textContent = double ? '두 단어 모두 확인하면 정답' : '후보 중 한 단어 판정';
+    $('game-targets-help').textContent = double
+      ? '공통 목록에서 서로 다른 정답 두 개를 선택하세요. 순서와 상관없이 두 단어를 모두 확인하면 정답입니다. 먼저 확인한 단어는 유지됩니다.'
+      : '위의 공통 정답 단어 전체를 후보로 사용합니다. 단어만 말하거나 문장 속에 넣어서 말해도 됩니다.';
+    $('game-progress-label').textContent = double ? '확인한 단어' : '확인 횟수';
+    $('game-selection-help').textContent = double
+      ? '서로 다른 위치의 두 단어를 각각 확인합니다. 한 구간을 두 단어로 중복 인정하지 않으며, 먼저 완료된 단어는 이번 테스트가 끝날 때까지 유지됩니다.'
+      : '서로 다른 위치에 정답이 여러 개면 뒤에 나온 정답을 선택합니다.';
+    $('game-help').textContent = double
+      ? '각 단어를 설정된 횟수만큼 확인하면 완료 표시가 남습니다. 두 단어가 모두 확인되면 자동으로 멈춥니다. 다시 듣기를 시작하면 처음부터 확인합니다.'
+      : '같은 후보를 여러 번 확인하면 자동으로 멈춥니다. 짧은 인식 흔들림은 한 번 기다리고, 다른 단어가 들리면 다시 확인합니다.';
+    $('playback').pause(); $('playback').removeAttribute('src');
+    $('empty-result').hidden = false; $('result').hidden = true;
+    $('result-badge').textContent = '테스트 대기'; $('result-badge').className = 'result-badge';
+    $('game-recovery').replaceChildren(); $('game-recovery').hidden = true;
+    message(); setup(); syncControls(); void loadHistory();
   }
 
   function draw(s) {
@@ -125,7 +179,7 @@ window.WordGame = (() => {
     $('game-text-state').textContent = answer.state === 'listening' ? '인식 중' : '마지막 인식';
     $('game-score').textContent = `${(answer.similarity * 100).toFixed(1)}점 / 기준 ${Math.round(s.settings.threshold * 100)}점`;
     $('game-leading').textContent = answer.ambiguous ? `${answer.tied_targets.join(' · ')} (동점)` : answer.candidate || '—';
-      const normalizationLabels = { repeated_word: '반복', listed_word_affix: '조사·어미 분리' };
+      const normalizationLabels = { repeated_word: '반복', listed_word_affix: '조사·어미 분리', noun_particle: '조사 분리 후 발음 비교' };
       $('game-matched-text').textContent = normalizationLabels[answer.normalization]
         ? `${answer.matched_text} → ${answer.comparison_text} (${normalizationLabels[answer.normalization]})` : answer.matched_text || '—';
     const reasons = { different_action: `${answer.blocked_by}로 인식되어 보류`, ambiguous: '후보 점수가 같아 보류',
@@ -142,6 +196,18 @@ window.WordGame = (() => {
         : answer.confirmation_waiting ? '인식이 잠깐 흔들렸어요. 계속 듣고 있어요.'
           : answer.streak ? '비슷한 발음이 들렸어요. 한 번 더 확인하고 있어요.' : '정답 단어가 들어간 말을 편하게 해 주세요.';
     }
+    if (mode === 'double') {
+      displayWordProgress(answer.word_progress || []);
+      const confirmed = answer.confirmed_targets || [];
+      const remaining = s.settings.targets.filter(word => !confirmed.includes(word));
+      $('game-decision-reason').textContent = answer.state === 'accepted' ? '두 단어 모두 확인 완료'
+        : answer.ambiguous ? '같은 소리로 겹친 단어는 보류' : `${confirmed.length} / 2 단어 확인`;
+      if (!s.stopping) {
+        $('game-state').textContent = confirmed.length ? `${confirmed.length} / 2 단어 확인` : '두 단어 듣는 중';
+        $('game-instruction').textContent = remaining.length
+          ? `${remaining.join(' · ')}${remaining.length === 1 ? '만' : '를'} 더 확인하면 정답입니다.` : '두 단어를 모두 확인했어요.';
+      }
+    }
   }
 
   async function complete(s, answer) {
@@ -152,10 +218,10 @@ window.WordGame = (() => {
     $('game-state').textContent = labels[answer.state];
     $('game-card').className = `game-card ${answer.state}`;
     displayTargets(s.settings.targets, answer.matched_target || '');
-    $('game-instruction').textContent = answer.state === 'accepted' ? '정답으로 확인했어요. 다음 단어를 테스트해 보세요.' : answer.state === 'retry' ? '아직 정답을 확인하지 못했어요. 다시 말해 주세요.' : '다시 듣기를 누르면 새로 시작합니다.';
+    $('game-instruction').textContent = answer.state === 'accepted' ? (mode === 'double' ? '두 단어를 모두 확인했어요. 정답입니다.' : '정답으로 확인했어요. 다음 단어를 테스트해 보세요.') : answer.state === 'retry' ? '아직 정답을 확인하지 못했어요. 다시 말해 주세요.' : '다시 듣기를 누르면 새로 시작합니다.';
     if (answer.record) {
       showResult(answer.record);
-      message('판정 결과와 비교에 사용한 음성을 저장했습니다. 아래에서 다시 들을 수 있습니다.');
+      message(mode === 'double' ? '단어별 확인 결과와 마지막 판정 구간의 음성을 저장했습니다.' : '판정 결과와 비교에 사용한 음성을 저장했습니다. 아래에서 다시 들을 수 있습니다.');
       await loadHistory();
     } else message('저장할 판정 구간이 없습니다. 다시 듣기를 눌러 주세요.');
     controls(); syncControls();
@@ -211,12 +277,18 @@ window.WordGame = (() => {
   }
 
   async function start() {
-    if (state?.active || !ready) return;
+    if (state?.active || !ready || !window.SharedAnswers?.canUse(mode)) return;
     const words = targets();
+    if (mode === 'double' && (words.some(word => !/^[가-힣]{1,20}$/.test(word)) || new Set(words).size !== 2)) {
+      message('서로 다른 정답 두 개를 각각 띄어쓰기 없는 한글 1~20글자로 입력해 주세요.', true);
+      $('double-target-first').focus(); return;
+    }
     if (!words.length || words.length > 20 || words.some(word => !/^[가-힣]{1,20}$/.test(word))) {
       message('정답 후보는 1~20개, 각각 한글 1~20글자로 입력해 주세요. 쉼표나 줄바꿈으로 구분하고, 끝의 물음표는 생략해 비교합니다.', true); $('game-targets').focus(); return;
     }
     if (!navigator.mediaDevices?.getUserMedia) { message('Edge 또는 Chrome에서 마이크를 사용해 주세요.', true); return; }
+    const answers = await window.SharedAnswers.ensureSaved();
+    if (!answers) return;
     if (state?.recoveryUrl) URL.revokeObjectURL(state.recoveryUrl);
     $('game-recovery').replaceChildren(); $('game-recovery').hidden = true;
     setup(); message();
@@ -224,7 +296,7 @@ window.WordGame = (() => {
       completed: false, failed: false, total: 0, sent: 0, pointer: 0, index: 0 };
     controls(); syncControls(); $('game-state').textContent = '준비 중'; $('game-text-state').textContent = '연결 중';
     try {
-      const started = await request(s, '/api/game/start', { targets: words, age: $('age').value,
+      const started = await request(s, '/api/game/start', { mode, answers,
         threshold: Number($('game-threshold').value) / 100,
         consecutive: Number($('game-consecutive').value), timeout_seconds: null }, true);
       s.id = started.session_id; s.settings = started.settings; displayTargets(s.settings.targets);
@@ -248,7 +320,7 @@ window.WordGame = (() => {
       s.stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => { if (s.capturing) stop(); }));
       s.capturing = true; s.started = performance.now();
       $('game-text-state').textContent = '음성 대기';
-      $('game-state').textContent = '듣는 중'; $('game-instruction').textContent = '편하게 단어 하나를 말해 주세요.';
+      $('game-state').textContent = '듣는 중'; $('game-instruction').textContent = mode === 'double' ? '두 단어를 편한 순서로 말해 주세요.' : '편하게 단어 하나를 말해 주세요.';
       $('game-card').className = 'game-card listening'; controls(); syncControls(); draw(s);
       s.timer = setInterval(() => {
         const seconds = (performance.now() - s.started) / 1000;
@@ -261,8 +333,9 @@ window.WordGame = (() => {
   $('game-record').onclick = () => state?.capturing ? stop() : start();
   $('game-targets').addEventListener('input', setup);
   fields.forEach(id => $(id).addEventListener('input', setup));
+  window.addEventListener('answers:change', setup);
   window.addEventListener('beforeunload', () => { if (state) { stopDevice(state); state.controller?.abort(); } });
   setup();
-  return { get active() { return !!state?.active; }, syncControls: controls };
+  return { get active() { return !!state?.active; }, get mode() { return mode; }, setMode, syncControls: controls };
 })();
 syncControls();

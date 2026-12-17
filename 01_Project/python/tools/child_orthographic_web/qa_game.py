@@ -1,5 +1,6 @@
 """Check automatic word decisions with real child audio, the CUDA model and Edge."""
 import asyncio
+import argparse
 from array import array
 from datetime import datetime
 import gzip
@@ -10,11 +11,15 @@ import wave
 
 from playwright.async_api import async_playwright
 from qa_live import ROOT, QA_ROOT, BASE, TRACKS
+from qa_answer_settings import AnswerSettingsBackup
 
 QA = QA_ROOT / 'game-qa' / datetime.now().strftime('run-%Y%m%d-%H%M%S')
 
 
 async def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--shared-smoke', action='store_true', help='Check shared settings in single/double microphone flows only.')
+    args = parser.parse_args()
     QA.mkdir(parents=True)
     with gzip.open(ROOT / '02_Datasets/학습준비/자모_원문라벨_3-6세/manifests-20261027/monitor.jsonl.gz', 'rt', encoding='utf-8') as stream:
         row = next(json.loads(line) for line in stream if json.loads(line)['text'].strip() == '출발')
@@ -49,8 +54,10 @@ async def main():
               'source': row['audio_path'], 'age': row['age'], 'label': '출발',
               'wrong_action_source': wrong_action['audio_path'], 'checks': {}, 'records': [], 'page_errors': []}
     owned, pending, peak = set(), set(), 0
+    settings_backup = AnswerSettingsBackup(BASE)
 
     async def response_seen(response):
+        await settings_backup.observe(response)
         if response.request.method == 'POST' and '/api/game/' in response.url and response.status == 200:
             item = (await response.json()).get('record')
             if item and item['id'] not in owned:
@@ -87,7 +94,7 @@ async def main():
         page.on('requestfinished', lambda request: pending.discard(request))
         page.on('requestfailed', lambda request: pending.discard(request))
         await page.goto(BASE)
-        await page.wait_for_function("!document.querySelector('#game-record').disabled", timeout=60000)
+        await page.wait_for_function('ready && window.SharedAnswers && !SharedAnswers.busy', timeout=60000)
         assert await page.locator('#game-panel').is_visible()
         assert await page.locator('#game-heard').is_visible()
         assert await page.locator('#game-heard').evaluate('(element)=>!element.closest("details")')
@@ -96,13 +103,11 @@ async def main():
 
     async def run_trial(page, target, expected, listen_seconds=5, selected=None):
         await page.locator('#game-targets').fill(target)
-        await page.locator('#age').select_option(str(row['age']))
         assert await page.locator('#game-timeout').count() == 0
         assert '듣기를 시작하면' in await page.locator('#game-heard').inner_text()
         await page.evaluate('qaHeard.length = 0')
         await page.locator('#game-record').click()
         await page.wait_for_function("document.querySelector('#game-record').getAttribute('aria-pressed')==='true'", timeout=10000)
-        assert await page.locator('#age').is_disabled()
         assert await page.locator('#game-targets').is_disabled()
         if expected == 'stopped':
             await page.wait_for_function('(seconds)=>parseFloat(document.querySelector("#game-time").textContent)>=seconds', arg=listen_seconds, timeout=25000)
@@ -120,8 +125,11 @@ async def main():
         assert await page.locator('#game-text-state').inner_text() == '마지막 인식'
         if expected == 'accepted':
             observations = await page.evaluate('qaHeard')
-            assert any(item['capturing'] and item['text'] == '출발' for item in observations), observations
-            assert await page.locator('#game-heard').inner_text() == '출발'
+            raw_text = report['records'][-1]['prediction']['text']
+            # A rolling window may hear 출발/줄발. Verify the UI preserves ASR
+            # output rather than replacing it with the chosen answer word.
+            assert any(item['capturing'] and item['text'] and '듣기를 시작하면' not in item['text'] for item in observations), observations
+            assert await page.locator('#game-heard').inner_text() == raw_text
             report['checks']['current_asr_text_visible_while_listening_and_retained_on_completion'] = True
         report['checks']['new_trial_clears_previous_current_text'] = True
 
@@ -131,24 +139,56 @@ async def main():
             assert await page.locator('#live-tab,#mic-tab,#file-tab,#live-panel,#mic-panel,#file-panel,#audio-file,#reference').count() == 0
             assert not await page.evaluate("Array.from(document.scripts).some(script=>script.src.endsWith('/live.js'))")
             report['checks']['only_answer_mode_exposed'] = True
-            await page.locator('#game-record').click()
-            assert '정답 후보는' in await page.locator('#message').inner_text()
+            await page.locator('#game-targets').fill('')
+            assert await page.locator('#game-record').is_disabled()
             assert await page.evaluate('qaTracks.length') == 0
             report['checks']['missing_target_does_not_open_microphone'] = True
             await page.locator('#game-targets').fill(','.join(chr(0xac00 + index) for index in range(21)))
-            await page.locator('#game-record').click()
-            assert '1~20개' in await page.locator('#message').inner_text()
+            assert await page.locator('#game-record').is_disabled()
+            assert '최대 20개' in await page.locator('#answers-status').inner_text()
             assert await page.evaluate('qaTracks.length') == 0
             report['checks']['too_many_candidates_do_not_open_microphone'] = True
             await run_trial(page, '출발', 'accepted')
             accepted = report['records'][-1]
             assert accepted['source'] == 'game' and accepted['device'] == 'cuda'
             assert accepted['game']['streak'] == 2 and not accepted['game']['settings']['threshold_calibrated']
-            assert accepted['prediction']['text'].replace(' ', '') == '출발'
+            assert accepted['game']['matched_target'] == '출발'
+            assert accepted['game']['similarity'] >= accepted['game']['settings']['threshold']
             response = await page.request.get(BASE + accepted['audio_url'])
             assert (await response.body()).startswith(b'RIFF')
             report['checks']['real_child_word_auto_confirm_and_mic_stop'] = True
             report['checks']['confirming_audio_saved_with_decision'] = True
+            if args.shared_smoke:
+                assert accepted['game']['settings']['answers']['words'] == ['출발']
+                await page.locator('#game-targets').fill('출발, 책')
+                await page.locator('#mode-tab-double').click()
+                assert await page.locator('#double-target-first').input_value() == '출발'
+                assert await page.locator('#double-target-second').input_value() == '책'
+                await page.locator('#game-record').click()
+                await page.wait_for_function('document.querySelectorAll(".word-progress.confirmed").length === 1', timeout=20000)
+                assert await page.evaluate('WordGame.active')
+                assert await page.locator('#game-targets').is_disabled()
+                assert await page.locator('#sentence-reference').is_disabled()
+                assert await page.locator('#double-target-first').is_disabled()
+                async with page.expect_response(lambda response: '/api/game/' in response.url and response.url.endswith('/finish')) as completed:
+                    await page.locator('#game-record').click()
+                finished = (await (await completed.value).json())['record']
+                if finished['id'] not in owned:
+                    owned.add(finished['id']); report['records'].append(finished)
+                assert finished['game']['confirmed_targets'] == ['출발']
+                assert finished['game']['outcome'] == 'stopped'
+                assert finished['game']['settings']['answers']['words'] == ['출발', '책']
+                assert finished['game']['settings']['targets'] == ['출발', '책']
+                await page.wait_for_function('!WordGame.active')
+                assert await page.evaluate('qaTracks.every(t => t.readyState === "ended")')
+                assert not report['page_errors'], report['page_errors']
+                report['checks']['shared_single_answer_then_double_selection_with_real_microphone_input'] = True
+                report['checks']['one_confirmed_shared_word_does_not_complete_double_mode'] = True
+                await page.screenshot(path=str(QA / 'shared-double-result.png'), full_page=True)
+                await browser.close()
+                report['scope'] = 'Shared answer integration in single/double modes, using recorded child speech as a file microphone.'
+                report['passed'] = True
+                return
             candidates = '자동차,\n출발, 책, 출발'
             await run_trial(page, candidates, 'accepted', selected='출발')
             accepted = report['records'][-1]
@@ -158,7 +198,7 @@ async def main():
             assert await page.locator('#game-candidates span').count() == 3
             assert await page.locator('#game-candidates .chosen').inner_text() == '출발'
             assert await page.locator('#game-target-count').inner_text() == '3'
-            assert await page.locator('#game-targets').input_value() == candidates
+            assert await page.locator('#game-targets').input_value() == '자동차, 출발, 책'
             assert await page.locator('#game-result-word').inner_text() == '선택된 단어: 출발'
             assert await page.locator('#cer').inner_text() == '—'
             assert await page.locator('#game-candidate-scores tr').count() == 3
@@ -266,6 +306,7 @@ async def main():
             report['peak_parallel_inference_requests'] = peak
             report['passed'] = True
     finally:
+        report['settings_cleanup'] = settings_backup.restore()
         source_dir = (ROOT / '03_Recordings/원문자모_성능테스트').resolve()
         destination = (QA / 'records').resolve(); destination.mkdir(exist_ok=True)
         assert source_dir.is_relative_to(ROOT) and destination.is_relative_to(ROOT)

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import unicodedata
 from dataclasses import dataclass
+from hangul_input import is_hangul_token, syllable_units
 
 
 def compact(text):
@@ -55,11 +56,13 @@ class ContextSpan:
     owner: str | None = None
     start: int = 0
     end: int = 0
+    suffix: str = ''
 
 
 # Deliberately a finite set of surface forms, not a Korean morphological analyzer.
-# Only a complete listed noun at the START of a complete token/phrase may be
-# recovered. A known game action keeps its listed inflection (except quotation).
+# Affixes must follow a whole noun span. An exact listed noun has priority;
+# fuzzy roots of equal syllable length also reach the shared phoneme matcher.
+# A known game action keeps its listed inflection (except quotation).
 _PARTICLES = frozenset(('은 는 이 가 을 를 도 만 과 와 랑 이랑 하고 의 에 에서 '
                         '에게 한테 로 으로 부터 까지 처럼 보다 마다 밖에 '
                         '에도 에는 에서도 에서는 에서만 에만 으로도 로도 으로는 로는 '
@@ -85,8 +88,8 @@ def _following_negation(tokens, end):
 def context_spans(text, targets, action_guard):
     """Whole words/phrases anywhere, plus explicit listed-word affixes.
 
-    An incomplete jamo stays in its token and makes that token ineligible. It
-    does not invalidate other complete tokens. No internal character windows.
+    Incomplete modern jamo stay inside their token and reach the confusion
+    matrix with the other sounds. No internal character windows or deletion.
     """
     tokens = [word.strip(_EDGE_PUNCTUATION) for word in unicodedata.normalize('NFC', text).split()]
     keys = {target: spelling_key(target) for target in targets}
@@ -96,7 +99,7 @@ def context_spans(text, targets, action_guard):
         if _following_negation(tokens, end):
             continue
         for start in range(end - 1, -1, -1):
-            if not re.fullmatch('[가-힣]+', tokens[start]):
+            if not is_hangul_token(tokens[start]):
                 break
             words = tokens[start:end]
             raw, joined = ' '.join(words), ''.join(words)
@@ -127,9 +130,21 @@ def context_spans(text, targets, action_guard):
             longest = max((length for _, length, _ in owners), default=0)
             for target, length, ending in owners:
                 if ending and length == longest:
-                    spans.append(ContextSpan(raw, target, 'listed_word_affix', at_end, target, start, end))
+                    spans.append(ContextSpan(raw, target, 'listed_word_affix', at_end, target, start, end, ending))
+            # A heard noun can have a spelling error before an intact particle.
+            # Compare that whole root using the same phoneme matcher as a bare
+            # word. Equal syllable length avoids inventing an entire missing syllable;
+            # an exact registered reading takes precedence over fuzzy roots.
+            if not owners:
+                units = syllable_units(joined)
+                for target, key in keys.items():
+                    if len(target) < 3 or key in action_guard.families:
+                        continue
+                    root, ending = ''.join(units[:len(target)]), ''.join(units[len(target):])
+                    if len(units) > len(target) and ending in _PARTICLES:
+                        spans.append(ContextSpan(raw, root, 'noun_particle', at_end, target, start, end, ending))
             for span in spans:
-                identity = (span.raw, span.normalized, span.reason, span.at_end, span.owner, span.start, span.end)
+                identity = (span.raw, span.normalized, span.reason, span.at_end, span.owner, span.start, span.end, span.suffix)
                 if identity not in seen:
                     seen.add(identity)
                     yield span

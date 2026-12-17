@@ -1,7 +1,8 @@
 param(
     [ValidateRange(1, 65535)][int]$Port = 8782,
     [string]$Bundle = '',
-    [ValidateSet('cpu', 'cuda')][string]$Device = 'cuda'
+    [ValidateSet('cpu', 'cuda')][string]$Device = 'cuda',
+    [string]$SentenceBundle = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,5 +20,7 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
 }
 Write-Host "Orthographic model test: http://127.0.0.1:$Port/"
 Write-Host "Device: $Device. Keep this window open. Ctrl+C stops this test server."
-& $testPython -B -X utf8 -u $testScript --bundle $Bundle --port $Port --device $Device --threads 2
+$sentenceArguments = @()
+if ($SentenceBundle) { $sentenceArguments = @('--sentence-bundle', $SentenceBundle) }
+& $testPython -B -X utf8 -u $testScript --bundle $Bundle --port $Port --device $Device --threads 2 @sentenceArguments
 if ($LASTEXITCODE -ne 0) { throw "Test server exited with code $LASTEXITCODE" }

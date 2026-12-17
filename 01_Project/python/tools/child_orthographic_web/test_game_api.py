@@ -39,6 +39,159 @@ class WordGameTests(test_live_api.LiveApiTests):
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
 
+    def test_double_requires_two_different_words(self):
+        for targets in [['책'], ['책', '책'], ['책', ' 책? '], ['책', '사과', '자동차'], ['책', '두 단어']]:
+            with self.subTest(targets=targets):
+                response = self.client.post('/api/game/start', json={'mode': 'double', 'targets': targets})
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.client.post('/api/game/start', json={'mode': 'double', 'reference': '책'}).status_code, 400)
+        self.assertEqual(self.client.post('/api/game/start', json={'mode': 'multi', 'targets': ['책', '사과']}).status_code, 422)
+
+    def test_double_accumulates_confirmed_words_in_either_order(self):
+        for words in [['책', '사과'], ['사과', '책']]:
+            with self.subTest(words=words):
+                session = self.start(mode='double', targets=['책', '사과'])
+                self.engine.text = words[0]
+                self.assertEqual(self.frame(session, 1)['confirmed_targets'], [])
+                first = self.frame(session, 2)
+                self.assertEqual(first['state'], 'listening')
+                self.assertEqual(first['confirmed_targets'], words[:1])
+                self.engine.text = '자동차'
+                self.assertEqual(self.frame(session, 3, elapsed=8)['confirmed_targets'], words[:1])
+                self.engine.text = words[1]
+                self.assertEqual(self.frame(session, 4, elapsed=8.5)['state'], 'listening')
+                answer = self.frame(session, 5, elapsed=9)
+                self.assertEqual(answer['state'], 'accepted')
+                self.assertEqual(answer['confirmed_targets'], ['책', '사과'])
+                self.assertTrue(all(word['confirmed'] for word in answer['word_progress']))
+                self.assertEqual(answer['record']['game']['confirmed_targets'], ['책', '사과'])
+                self.assertIsNone(answer['record']['score'])
+
+    def test_double_checks_both_words_in_one_sentence_with_one_inference(self):
+        session = self.start(mode='double', targets=['사과', '책'])
+        self.engine.text = '사과를 먹고 책을 읽어요'
+        first = self.frame(session, 1)
+        self.assertEqual([word['streak'] for word in first['word_progress']], [1, 1])
+        self.assertEqual(self.frame(session, 2)['state'], 'accepted')
+        self.assertEqual(len(self.engine.calls), 2)
+
+    def test_shared_noun_particle_matching_uses_word_threshold_in_both_modes(self):
+        raw = '양쪽 손으로 실로펀 체를 들어'
+        for mode in ['single', 'double']:
+            with self.subTest(mode=mode):
+                targets = ['실로폰채'] if mode == 'single' else ['실로폰채', '들어']
+                session = self.start(mode=mode, targets=targets)
+                self.engine.text = raw
+                self.assertEqual(self.frame(session, 1)['state'], 'listening')
+                result = self.frame(session, 2)
+                self.assertEqual(result['state'], 'accepted')
+                noun = next(item for item in result['candidate_scores'] if item['target'] == '실로폰채')
+                self.assertAlmostEqual(noun['similarity'], .95)
+                self.assertEqual(noun['matched_text'], '실로펀 체를')
+                self.assertEqual(result['record']['prediction']['text'], raw)
+        session = self.start(targets=['실로폰채'], threshold=.96)
+        self.frame(session, 1)
+        self.assertEqual(self.frame(session, 2)['state'], 'listening')
+
+    def test_partial_jamo_reaches_matrix_and_needs_confirmation_in_both_modes(self):
+        for mode in ['single', 'double']:
+            for raw in ['ᅵᆯ로폰채 들어', 'ᅵᆯ로폰채를 두 손으로 들어', 'ᄉᆯ로폰채를 두 손으로 들어']:
+                with self.subTest(mode=mode, raw=raw):
+                    targets = ['실로폰채'] if mode == 'single' else ['실로폰채', '들어']
+                    session = self.start(mode=mode, targets=targets)
+                    self.engine.text = raw
+                    self.assertEqual(self.frame(session, 1)['state'], 'listening')
+                    result = self.frame(session, 2)
+                    self.assertEqual(result['state'], 'accepted')
+                    noun = next(item for item in result['candidate_scores'] if item['target'] == '실로폰채')
+                    self.assertAlmostEqual(noun['similarity'], .94)
+                    self.assertTrue(noun['uncomposed_jamo'])
+                    self.assertEqual(result['record']['prediction']['text'], raw)
+        session = self.start(targets=['실로폰채'], threshold=.95)
+        self.frame(session, 1)
+        self.assertEqual(self.frame(session, 2)['state'], 'listening')
+
+    def test_extra_jamo_cost_counts_and_insufficient_or_tied_evidence_cannot_pass(self):
+        # The old blanket guard rejected 사과ᄀ; now its extra sound costs .12.
+        for target, raw, score, expected in [('사과', '사과ᄀ 같아요', .88, 'accepted'),
+                                              ('책', '책ᄉ', .8, 'listening')]:
+            with self.subTest(raw=raw):
+                session = self.start(targets=[target])
+                self.engine.text = raw
+                self.frame(session, 1)
+                result = self.frame(session, 2)
+                self.assertEqual(result['state'], expected)
+                self.assertAlmostEqual(result['candidate_scores'][0]['similarity'], score)
+        session = self.start(targets=['실로폰채'])
+        self.engine.text = 'ᄉ'
+        self.frame(session, 1)
+        self.assertEqual(self.frame(session, 2)['state'], 'listening')
+        session = self.start(targets=['실로폰낫', '실로폰낮'])
+        self.engine.text = 'ᅵᆯ로폰낟'
+        self.frame(session, 1)
+        result = self.frame(session, 2)
+        self.assertTrue(result['ambiguous'])
+        self.assertEqual(result['streak'], 0)
+
+    def test_double_repeated_word_and_overlapping_similar_word_do_not_count_twice(self):
+        session = self.start(mode='double', targets=['책', '택'], threshold=.7)
+        self.engine.text = '책'
+        for index in range(1, 6):
+            answer = self.frame(session, index)
+            self.assertEqual(answer['state'], 'listening')
+        self.assertEqual(answer['confirmed_targets'], ['책'])
+        self.engine.text = '택'
+        self.frame(session, 6)
+        self.assertEqual(self.frame(session, 7)['state'], 'accepted')
+        session = self.start(mode='double', targets=['낫', '낮'])
+        self.engine.text = '낫'
+        for index in [1, 2, 3]:
+            answer = self.frame(session, index)
+            self.assertEqual(answer['confirmed_targets'], [])
+            self.assertTrue(answer['ambiguous'])
+
+    def test_double_silence_and_partial_evidence_cannot_finish(self):
+        session = self.start(mode='double', targets=['책', '사과'])
+        self.engine.text = '책 사과'
+        self.assertEqual(self.frame(session, 1, audio=self.silence)['confirmed_targets'], [])
+        self.frame(session, 2)
+        self.engine.text = '자동차'
+        self.frame(session, 3)
+        self.engine.text = '책 사과'
+        answer = self.frame(session, 4, elapsed=5)
+        self.assertEqual(answer['confirmed_targets'], [])
+        self.assertEqual([word['streak'] for word in answer['word_progress']], [1, 1])
+        self.assertEqual(self.frame(session, 5, elapsed=5.5)['state'], 'accepted')
+
+    def test_double_retries_are_idempotent_and_new_session_starts_empty(self):
+        session = self.start(mode='double', targets=['책', '사과'])
+        self.engine.text = '책 사과'
+        first = self.frame(session, 1)
+        self.assertEqual(self.frame(session, 1), first)
+        self.assertEqual(len(self.engine.calls), 1)
+        accepted = self.frame(session, 2)
+        self.assertEqual(self.frame(session, 2), accepted)
+        self.assertEqual(self.finish(session, 'stopped'), accepted)
+        self.assertEqual(self.frame(session, 3), accepted)
+        fresh = self.start(mode='double', targets=['책', '사과'])
+        self.assertEqual(self.frame(fresh, 1)['confirmed_targets'], [])
+
+    def test_double_partial_stop_preserves_progress_and_history_is_separate(self):
+        session = self.start(mode='double', targets=['책', '사과'])
+        self.frame(session, 1)
+        self.frame(session, 2)
+        stopped = self.finish(session, 'stopped')
+        self.assertEqual(stopped['state'], 'stopped')
+        self.assertEqual(stopped['record']['game']['confirmed_targets'], ['책'])
+        single = self.start()
+        self.frame(single, 1)
+        self.frame(single, 2)
+        self.assertEqual(self.client.get('/api/history').json()['total'], 2)
+        double_history = self.client.get('/api/history?mode=double').json()
+        self.assertEqual(double_history['total'], 1)
+        self.assertEqual(double_history['scored_count'], 0)
+        self.assertEqual(self.client.get('/api/history?mode=single').json()['total'], 1)
+
     def test_retry_does_not_count_twice_and_confirmation_is_frozen(self):
         session = self.start()
         first = self.frame(session, 1)
@@ -229,14 +382,14 @@ class WordGameTests(test_live_api.LiveApiTests):
                 self.assertEqual(answer['prediction']['text'], text)
                 self.assertEqual(answer['record']['prediction']['text'], text)
                 self.assertEqual(answer['comparison_text'], '사과')
-                self.assertEqual(answer['settings']['policy'], 'orthographic-word-context-v5')
+                self.assertEqual(answer['settings']['policy'], 'orthographic-word-context-v7')
                 self.assertEqual(answer['record']['game']['comparison_text'], '사과')
 
     def test_context_affixes_do_not_turn_compounds_or_actions_into_answers(self):
         for target, text in [('물', '여기 물고기 있어요'), ('책', '저기 책상 있어요'),
                              ('들어', '아주 힘들어 보여요'), ('파', '나는 파랑 좋아해요'),
                              ('사과', '여기 사과주스 있어요'), ('알', '그건 알고 있어요'),
-                             ('사과', '사과ᄀ 같아요'), ('실로폰', '그 실로폰채를 주세요')]:
+                             ('실로폰', '그 실로폰채를 주세요')]:
             with self.subTest(target=target, text=text):
                 session = self.start(reference=target)
                 self.engine.text = text
