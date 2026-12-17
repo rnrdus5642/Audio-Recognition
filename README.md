@@ -63,3 +63,9 @@ Git 기준은 이 `Audio-Recognition` 폴더입니다. 가중치·데이터셋·
 clone으로 복원되지 않습니다. 공개 추론 모델은 위 Release로 배포합니다.
 [관리 범위](01_Project/docs/GIT_WORKSPACE_2026-10-03.md),
 [이전 구현 문서](01_Project/README_LEGACY.md), [변경 기록](01_Project/CHANGELOG.md).
+
+## Git 작업 방식
+
+수정과 테스트는 `feature/…`, `fix/…`, `experiment/…` 브랜치에서 수행하고,
+검증을 마친 변경을 `main`에 병합합니다. 같은 코드의 학습 설정만 바꾸는 실행은 실험 폴더로 구분합니다.
+[브랜치 운영 규칙과 현재 작업 전환 상태](01_Project/docs/GIT_WORKFLOW.md)를 참고하세요.
