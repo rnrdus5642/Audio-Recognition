@@ -15,6 +15,8 @@ namespace DomiCube.PhonemeMatching.Unity
     {
         public const string ResourcePath = "CRC/AudioAnswerLaunch";
         public string gameScene;
+        // Opt-in: the game's pre-session panel owns installation and updates.
+        public bool installInMainScene;
     }
 
     /// <summary>A separate first scene keeps game initialization behind model installation.</summary>
@@ -42,7 +44,6 @@ namespace DomiCube.PhonemeMatching.Unity
 
         void Start()
         {
-            CreateView();
             Application.wantsToQuit += WantsToQuit;
             try
             {
@@ -53,6 +54,12 @@ namespace DomiCube.PhonemeMatching.Unity
                 if (string.IsNullOrEmpty(_gameScene) || _gameScene == SceneManager.GetActiveScene().path
                     || !Application.CanStreamedLevelBeLoaded(_gameScene))
                     throw new InvalidOperationException("게임 시작 씬을 찾을 수 없습니다. 초기 세팅 후 다시 빌드하세요.");
+                if (config.installInMainScene)
+                {
+                    _loading = SceneManager.LoadSceneAsync(_gameScene, LoadSceneMode.Single);
+                    return;
+                }
+                CreateView();
                 var check = System.Diagnostics.Stopwatch.StartNew();
                 bool ready = SharedSpeechModel.HasVerificationReceipt(SharedSpeechModel.FilePath,
                     SharedSpeechModel.Bytes, SharedSpeechModel.Sha256);
@@ -64,7 +71,7 @@ namespace DomiCube.PhonemeMatching.Unity
                 }
                 else BeginInstallation();
             }
-            catch (Exception e) { Fail(e.Message); }
+            catch (Exception e) { if (_message == null) CreateView(); Fail(e.Message); }
         }
 
         void BeginInstallation()
@@ -93,6 +100,7 @@ namespace DomiCube.PhonemeMatching.Unity
         {
             if (_loading != null)
             {
+                if (_message == null) return;
                 Paint(new InstallProgress("게임 불러오는 중", Mathf.Clamp01(_loading.progress / .9f)));
                 return;
             }

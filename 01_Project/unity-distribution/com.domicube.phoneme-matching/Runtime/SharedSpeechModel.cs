@@ -32,9 +32,23 @@ namespace DomiCube.PhonemeMatching
 
         public static string RequireInstalled()
         {
+            if (_runtimeRelease != null)
+            {
+                string path = _runtimeRelease.PathIn(DirectoryPath);
+                if (HasVerificationReceipt(path, _runtimeRelease.Bytes, _runtimeRelease.Sha256)) return path;
+                throw new FileNotFoundException("선택한 음성 모델을 시작 전 설정에서 다시 확인하세요.", path);
+            }
             if (!HasVerificationReceipt(FilePath, Bytes, Sha256))
                 throw new FileNotFoundException("공용 음성 모델 설치 확인이 필요합니다. " + SetupInstructions + "\n" + FilePath, FilePath);
             return FilePath;
+        }
+
+        static SpeechModelRelease _runtimeRelease;
+        /// <summary>Called explicitly by the optional main-scene settings. Legacy apps retain the pinned model.</summary>
+        public static void SelectRuntimeRelease(SpeechModelRelease release)
+        {
+            release?.Validate();
+            _runtimeRelease = release;
         }
 
         // Full SHA-256 is checked by setup in a background task. Runtime only reads
