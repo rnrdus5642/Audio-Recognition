@@ -101,6 +101,14 @@ def discover(run, progress):
     data = read_json(path)
     if data and data.get("status") == "complete":
         text = evaluation_text(data.get("test", {}))
+        summary = data.get("training_summary", {})
+        if summary:
+            reasons = {"validation_plateau": "개발 검증 정체로 조기 종료", "maximum_epochs": "최대 에포크 도달"}
+            text += "\n종료 사유: " + reasons.get(summary.get("stop_reason"), str(summary.get("stop_reason")))
+            text += f"\n학습 진행: {summary['trained_equivalents']:.2f}/{summary['maximum_equivalents']:.0f}에포크"
+            text += f"\n선택 모델: {summary['selected_model_equivalents']:.2f}에포크 저장본"
+            if summary.get("test_previously_evaluated_for_3epoch_baseline"):
+                text += "\n3에포크 기준 모델에서도 사용한 동일 테스트셋입니다. 조기 종료와 모델 선택은 개발 검증만 사용했습니다."
         text += "\n최종 테스트셋 결과입니다. 실제 게임의 단어 정답 판정 성능은 별도 검증이 필요합니다."
         found.append(report("complete", path, "학습 및 최종 테스트 완료", text, data.get("model_sha256", data)))
 
@@ -139,6 +147,7 @@ def process_alive(pid):
 def queue_report(config, item, report_path):
     prompt = (
         "[자동 학습 결과 알림 · 사용자의 '결과가 나올 때마다 보고해' 요청에 따라 생성됨]\n"
+        f"실험: {config.get('experiment_name', Path(config['run_dir']).parent.name)}\n"
         f"보고 ID: {item['id']}\n보고 파일: {report_path}\n"
         f"{item['title']}\n{item['body']}\n\n"
         "이 보고와 원본 결과를 확인한 뒤 한국어로 간단히 사용자에게 보고하세요. "
