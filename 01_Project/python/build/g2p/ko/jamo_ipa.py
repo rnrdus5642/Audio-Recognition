@@ -163,7 +163,8 @@ def decompose_syllable(syllable: str) -> tuple[str, str, str] | None:
 def hangul_to_ipa_phonemes(text: str) -> list[str]:
     """Convert (surface-form) Hangul text to an IPA phoneme list.
 
-    Non-Hangul characters (spaces, punctuation, digits) are skipped silently.
+    Modern conjoining jamo left over by ASR retain their onset/vowel/coda
+    identity. Other characters (spaces, punctuation, digits) are skipped.
     The input is expected to be the output of a Korean phonological rule
     applier such as g2pkk; this function does NOT apply phonological rules
     itself.
@@ -172,6 +173,15 @@ def hangul_to_ipa_phonemes(text: str) -> list[str]:
     for ch in text:
         decomp = decompose_syllable(ch)
         if decomp is None:
+            code = ord(ch)
+            if 0x1100 <= code <= 0x1112:
+                # Preserve a dangling consonant: 책ᄉ must pay the matcher an
+                # insertion cost instead of silently becoming the word 책.
+                result.extend(ONSET_IPA[INITIALS[code - 0x1100]])
+            elif 0x1161 <= code <= 0x1175:
+                result.extend(NUCLEUS_IPA[MEDIALS[code - 0x1161]])
+            elif 0x11A8 <= code <= 0x11C2:
+                result.extend(CODA_IPA[FINALS[code - 0x11A7]])
             continue
         initial, medial, final = decomp
         result.extend(ONSET_IPA.get(initial, []))

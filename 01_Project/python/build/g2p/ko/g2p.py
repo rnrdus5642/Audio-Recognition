@@ -104,10 +104,9 @@ class KoreanG2P(BaseG2P):
     ) -> list[tuple[str, list[str]]] | None:
         """`to_ipa`, split at surface-form syllable boundaries.
 
-        Korean writes one syllable per character, so this is the same
-        mapping run character by character over the surface form. Non-
-        Hangul characters map to nothing and drop out, exactly as they
-        do in `to_ipa`.
+        Complete Hangul syllables map character by character. Any remaining
+        modern conjoining jamo keep their own phonemes as partial units;
+        punctuation and spaces have empty phoneme lists, as in `to_ipa`.
         """
         if not text or not text.strip():
             return []
