@@ -4,6 +4,21 @@
 학습·최종 테스트는 완료됐으며, 과거 글자 모델이나 발음형 자모 모델과 구분합니다.
 [전체 모델 보고서](../01_Project/docs/CHILD_ORTHOGRAPHIC_MODEL_2026-11-02.md)와 [공개 Release](https://github.com/rnrdus5642/Audio-Recognition/releases/tag/model-v4-child-jamo-epoch3-sentis1)를 참고하세요.
 
+## 경량화 실험 — 2026-12-04 후속 작업 보류
+
+[전체 실험 요약과 재개 위치](../01_Project/docs/HUBERT_BASE_EXPERIMENT_SUMMARY_2026-12-04.md)에 결과·채택 여부·측정 한계를 정리했습니다. 아래 완료 산출물은 보존하며 추가 학습·후처리 변경은 보류합니다. Base로 기존 배포 모델을 교체하지 않았습니다.
+
+| 폴더 | 완료 결과와 결정 |
+|---|---|
+| `silence-skip-20261125/` | 무음 추론 생략 검증. 세 콘텐츠 미적용·보류 |
+| `hubert-base-cost-20261125/` | 학습 전 실행 비용 비교 기록. 학습 완료 모델 비용은 아래 최종 비교를 기준으로 사용 |
+| `hubert-base-jamo-20261125/` | 최초 3에포크 학습. 테스트 평균 CER 14.87% |
+| `hubert-base-jamo-extended-20261126/` | 6.35/8에포크 조기 종료, 6.23에포크 선택본. 테스트 평균 CER 13.76% |
+| `hubert-base-final-cost-20261127/` | 선택 Base와 XLarge의 동일 환경 실행 비용 비교 |
+| `hubert-base-word-qa-20261127/` | 같은 웹 후처리의 정답 통과·오통과 비교 2,446회 |
+| `hubert-base-distill-20261127/` | 각각 1,000업데이트의 CTC 대조군·증류군 비교. 증류군은 시작 모델 재선택, 개선 없음 |
+| `hubert-base-vad-compare-20261128/` | VAD 음소거·삭제 연결 비교. 두 방식 폐기, 기록 보존 |
+
 ## 최종 모델
 
 아래 경로는 이 폴더의 `orthographic-jamo-20261027/`를 기준으로 합니다. 파일과 가중치는 로컬 보관 자료입니다.

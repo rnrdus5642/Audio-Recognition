@@ -5,6 +5,7 @@
 
 ## 현재 문서
 
+- [Base 경량화·정답 판정·증류·VAD 실험 정리 — 2026-12-04 후속 작업 보류](docs/HUBERT_BASE_EXPERIMENT_SUMMARY_2026-12-04.md)
 - [웹 v7 후처리 통합·검증·남은 항목](docs/UNITY_WORD_POLICY_V7_2026-11-19.md)
 - [최신 Unity 패키지 만들기·설치](unity-distribution/README.md)
 

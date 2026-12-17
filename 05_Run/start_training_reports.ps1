@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [ValidateSet('orthographic-jamo-20261027','hubert-base-jamo-20261125','hubert-base-jamo-extended-20261126')]
+    [string]$ExperimentName = 'orthographic-jamo-20261027',
     [string]$ThreadId,
     [switch]$Status,
     [switch]$Stop
@@ -7,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $projectRoot = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 if ([System.IO.Path]::GetPathRoot($projectRoot) -ne 'C:\') { throw 'Use the C-drive project.' }
-$runRoot = Join-Path $projectRoot '04_Models_and_Experiments\orthographic-jamo-20261027\main'
+$runRoot = Join-Path $projectRoot "04_Models_and_Experiments\$ExperimentName\main"
 $reportRoot = Join-Path $runRoot 'reporting'
 $configPath = Join-Path $reportRoot 'config.json'
 $watcherPath = Join-Path $projectRoot '01_Project\python\tools\child_training_watch\watch.py'
@@ -42,6 +44,7 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     [pscustomobject]@{
         project_root = $projectRoot
         run_dir = $runRoot
+        experiment_name = $ExperimentName
         thread_id = $ThreadId
         codex_home = $env:CODEX_HOME
         codex_exe = $codexPath
