@@ -27,7 +27,8 @@ state() {
 trap 'state "error-$?"' ERR
 trap 'state interrupted; exit 1' HUP INT TERM
 mkdir -p logs
-deadline=$(cat deadline.txt)
+deadline=$(tr -d '\r\n' <deadline.txt)
+[[ "$deadline" =~ ^[0-9]+$ ]]
 for phase in train test; do
     for arm in speed speed10 zero3; do
         goal="$arm/endpoint.json"
