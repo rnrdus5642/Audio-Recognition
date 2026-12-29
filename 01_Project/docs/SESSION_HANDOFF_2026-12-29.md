@@ -11,7 +11,19 @@ git status --short --branch
 git log -1 --oneline
 ```
 
-작업을 시작할 때 다른 세션이 이미 만든 변경이 있는지 먼저 확인한다. 두 세션에서 동시에 편집한다면 별도의 브랜치와 작업 폴더를 사용한다. 인계 당시의 GitHub `main`은 3세 결정 문서가 올라간 `cd1e123`이다. 이후 합친 코드와 전체 실험 기록은 이 PC의 로컬 Git에 보존했다.
+작업을 시작할 때 다른 세션이 이미 만든 변경이 있는지 먼저 확인한다. 두 세션에서 동시에 편집한다면 별도의 브랜치와 작업 폴더를 사용한다.
+
+## GitHub에 반영한 범위
+
+2026년 12월 29일 11시 58분(한국 시간)에 통합 커밋 [`baaf7e4`](https://github.com/rnrdus5642/Audio-Recognition/commit/baaf7e401446f8034110aeeb87b38c0f006a4a94)을 GitHub의 `main`과 `feature/scenario-dialogue`에 푸시했다. `cd1e123`은 푸시 직전의 원격 `main`이었다. 이전 브랜치의 보존 태그 11개와 백업 번들은 이 PC에 보관했다.
+
+현재 원격 커밋은 아래 명령으로 GitHub에서 직접 확인한다. 각 브랜치의 첫 열을 해당 로컬 브랜치의 커밋과 비교한다.
+
+```powershell
+git ls-remote --heads origin refs/heads/main refs/heads/feature/scenario-dialogue
+git rev-parse main
+git rev-parse feature/scenario-dialogue
+```
 
 ## 유지할 결정
 
