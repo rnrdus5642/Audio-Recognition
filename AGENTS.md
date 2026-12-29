@@ -15,6 +15,12 @@
 - Model weights, recordings, datasets, virtual environments, and run artifacts are excluded from Git. Do not force-add them during source organization.
 - Do not access the D: drive.
 
+# Current dataset selection
+
+- For new dataset preparation or current-use inventories, read `02_Datasets/학습준비/current-selection.json` and its versioned selection policy. Preserve frozen experiment inputs and historical metrics.
+- Apply the policy's full `excluded_speakers` list and the annotation-tag exclusions to train, dev, test, and monitor before converting labels. The 2026-12-23 v2 decision covers 20 registered speakers, including the previously excluded 3세 청취번호 04 (`AIHUB_108:68790655baf23fc1a8d05121`), 3세 학습 85d27c03, 5세 테스트 5297c461, and 17 speakers with piano background audio.
+- Preserve raw recordings, labels and the original speaker splits. The age-four 07 speaker is part of the confirmed exclusions. The age-four 17 examples remain review observations. See [the dataset decision](01_Project/docs/DATASET_STATUS_2026-12-23.md) for counts and provenance.
+
 # IPA training reports
 
 - Include the previous best (lowest) PER from earlier completed evaluations in the same experiment and validation split, excluding the current evaluation, plus the current-minus-previous-best difference in percentage points. Mark a new best when the unrounded PER is lower. Match manifest hash, metric and utterance count; do not use the trainer's significant-improvement threshold or its current best value as historical data. Say no prior result exists for a split's first evaluation.

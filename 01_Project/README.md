@@ -1,11 +1,15 @@
 # 아동 음성 인식과 정답 판정
 
 2026-12-29 기준. Git 루트는 상위 [Audio-Recognition](../README.md)이며 코드 작업 공간은 이 폴더입니다.
-Unity는 **3~6세 HuBERT Huge 정서법 자모 모델과 단어 판정 v7**을 유지합니다. 공개 Release 패키지의 판정은 v5이며 두 버전이 같은 3에포크 모델 파일을 사용합니다.
+세 콘텐츠는 **3~6세 HuBERT Huge 정서법 자모 모델 / 본학습 3에포크 / 단어 판정 v7**을 사용합니다.
+아래 학습·평가 수치는 10월 배포 모델 기준입니다.
 
 ## 현재 문서
 
 - [3세 연구 결과와 Unity 모델 유지 결정](docs/AGE3_RESEARCH_2026-12-29.md) · 데이터 추가 다운로드와 후속 라벨 검증·학습은 보류했습니다.
+- [전체 실험 이력과 결정 · 2026년 5~12월](docs/EXPERIMENT_HISTORY.md)
+- [직접 IPA 학습 완료 결과와 평가 30회](docs/HUBERT_HUGE_IPA_TRAINING_2026-12-14.md)
+- [화자 검토와 12월 연구 데이터 v2](docs/DATASET_STATUS_2026-12-23.md)
 - [Base 경량화·정답 판정·증류·VAD 실험 정리 — 2026-12-04 후속 작업 보류](docs/HUBERT_BASE_EXPERIMENT_SUMMARY_2026-12-04.md)
 - [웹 v7 후처리 통합·검증·남은 항목](docs/UNITY_WORD_POLICY_V7_2026-11-19.md)
 - [최신 Unity 패키지 만들기·설치](unity-distribution/README.md)
@@ -38,11 +42,11 @@ Unity는 **3~6세 HuBERT Huge 정서법 자모 모델과 단어 판정 v7**을 �
 
 현재 배포 패키지 작업 위치는 `unity-distribution/com.domicube.phoneme-matching/`입니다.
 `unity/Packages/com.domicube.phoneme-matching/`는 별도의 이전 실험 작업 공간입니다.
-새 PC에서는 콘텐츠별로 지정한 로컬 패키지 또는 위 배포 원본으로 만든 패키지를 사용하세요. 모델은 기존 공개 Release에서 초기 세팅으로 설치합니다.
+기존 콘텐츠를 열면 각 `Packages/manifest.json`이 지정한 [패키지 버전](docs/EXPERIMENT_HISTORY.md#12월-23일에-확인한-버전)을 사용합니다. 모델은 기존 공개 Release에서 초기 세팅으로 설치합니다.
 
 `Tools > 오디오 정답 처리 기능`에서 초기 세팅·음성 테스트·정답 단어 설정을 사용합니다.
 모델은 문서/오디오정답처리/Models에 공용 설치합니다. Music·Dinosaurs·Flower는 같은 모델을 쓰며
-프로젝트별 정답 목록은 각각 82·76·41개입니다. Windows 앱은 시작 씬에서 모델 설치를 확인합니다.
+프로젝트별 정답 목록은 각각 82·76·41개입니다. Music은 메인 씬에서 모델 설치를 선택합니다. 기본 준비 씬을 유지한 앱은 시작할 때 설치를 확인합니다.
 Unity 2022.3 / Sentis 1.2.0-exp.2 / GPUCompute 기준이며 CPU 자동 전환은 제공하지 않습니다.
 
 이 PC의 최종 웹 검사는 8782, 이전 글자 모델 비교는 7860입니다. 웹 실행용 Python 환경·모델 번들은
