@@ -9,6 +9,8 @@ GitHub Release의 기존 패키지는 0.9.0-preview.1/v5입니다. v7은 이 저
 
 Unity 변경 이력은 [웹 v7 통합·검증](01_Project/docs/UNITY_WORD_POLICY_V7_2026-11-19.md)과 [입력 마감 후 최종 판정](01_Project/docs/UNITY_INPUT_FINALIZATION_2026-11-26.md)을 참고하세요. Unity 관련 검사 243개와 눈 깜빡임 검사 21개는 각 콘텐츠의 저장된 실행 결과입니다. 새 실녹음 정답률이나 HMD·전체 Player 검증 결과는 아닙니다.
 
+최근 경량화 실험은 [Base 학습·실행 비용·정답 판정·증류·VAD 결과 정리](01_Project/docs/HUBERT_BASE_EXPERIMENT_SUMMARY_2026-12-04.md)를 참고하세요. **2026-12-04 사용자 요청으로 후속 작업을 보류**했습니다. Base와 실험 결과는 보존하며, VAD 음소거·삭제 연결은 채택하지 않습니다. 이 실험으로 배포 모델을 교체하지 않았습니다.
+
 ## 전체 구조와 보고서
 
 ![학습·배포·실시간 정답 판정 파이프라인](01_Project/docs/reports/model-20261102/pipeline.png)
@@ -65,3 +67,9 @@ Git 기준은 이 `Audio-Recognition` 폴더입니다. 가중치·데이터셋·
 clone으로 복원되지 않습니다. 공개 추론 모델은 위 Release로 배포합니다.
 [관리 범위](01_Project/docs/GIT_WORKSPACE_2026-10-03.md),
 [이전 구현 문서](01_Project/README_LEGACY.md), [변경 기록](01_Project/CHANGELOG.md).
+
+## Git 작업 방식
+
+수정과 테스트는 `feature/…`, `fix/…`, `experiment/…` 브랜치에서 수행하고,
+검증을 마친 변경을 `main`에 병합합니다. 같은 코드의 학습 설정만 바꾸는 실행은 실험 폴더로 구분합니다.
+[브랜치 운영 규칙과 현재 작업 전환 상태](01_Project/docs/GIT_WORKFLOW.md)를 참고하세요.

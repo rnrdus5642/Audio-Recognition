@@ -6,6 +6,7 @@ Unity는 **3~6세 HuBERT Huge 정서법 자모 모델과 단어 판정 v7**을 �
 ## 현재 문서
 
 - [3세 연구 결과와 Unity 모델 유지 결정](docs/AGE3_RESEARCH_2026-12-29.md) · 데이터 추가 다운로드와 후속 라벨 검증·학습은 보류했습니다.
+- [Base 경량화·정답 판정·증류·VAD 실험 정리 — 2026-12-04 후속 작업 보류](docs/HUBERT_BASE_EXPERIMENT_SUMMARY_2026-12-04.md)
 - [웹 v7 후처리 통합·검증·남은 항목](docs/UNITY_WORD_POLICY_V7_2026-11-19.md)
 - [최신 Unity 패키지 만들기·설치](unity-distribution/README.md)
 
