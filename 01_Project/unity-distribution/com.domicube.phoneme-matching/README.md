@@ -1,6 +1,8 @@
 # 오디오 정답 처리 — 공용 모델 패키지
 
-버전 **0.9.4-preview.6**. Unity 2022.3 / Sentis 1.2.0-exp.2, Windows PC·PC 연결 VR용입니다. 최종 3에포크 HuBERT 정서법 자모 모델과 웹사이트의 단어 후보 판정 `orthographic-word-context-v7`을 사용합니다. STT는 GPUCompute 경로를 유지합니다. 입력 마감 뒤 판정을 완료하는 구조와 무음 창 추론 생략을 포함합니다.
+버전 **0.9.4-preview.9**. Unity 2022.3 / Sentis 1.2.0-exp.2, Windows PC·PC 연결 VR용입니다. 최종 3에포크 HuBERT 정서법 자모 모델과 웹사이트의 단어 후보 판정 `orthographic-word-context-v7`을 사용합니다. STT는 GPUCompute 경로를 유지합니다. 입력 마감 뒤 판정을 완료하는 구조와 무음 창 추론 생략을 포함합니다.
+
+답변 시간이 끝났을 때 오반응·무반응을 나눌 수 있도록 **Silero VAD CPU 분석기**를 제공합니다. STT와 같은 PCM을 분석하며 오디오를 자르지 않습니다. 1.26MB 모델은 패키지에 포함되어 별도 설치가 필요 없습니다. 이번 연결 대상은 Music이며 기존 앱은 코드 업데이트와 재빌드가 필요합니다. [연결 방법·판정 기준·제한](Documentation~/Silero-VAD.md).
 
 ## 메인 씬에서 선택하는 모델 설치 (2026-12-05)
 

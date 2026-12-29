@@ -1,6 +1,6 @@
 {
   "name": "com.domicube.phoneme-matching",
-  "version": "0.9.4-preview.6",
+  "version": "0.9.4-preview.9",
   "displayName": "Phoneme Matching",
   "description": "최종 3에포크 HuBERT 모델과 웹 v7 단어 정답 판정. 불완전한 자모·조사 처리, 문서 공용 모델·초기 세팅·음성 테스트·정답 단어 설정을 제공합니다.",
   "unity": "2022.3",
