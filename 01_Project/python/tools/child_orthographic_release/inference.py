@@ -126,8 +126,20 @@ class Engine:
                 'weights_id': self.release['source_receipt']['weights_id'],
                 'max_seconds': MAX_SECONDS, 'sample_rate': SAMPLE_RATE}
 
-    @torch.inference_mode()
     def transcribe(self, waveform):
+        prediction, _ = self._transcribe(waveform, evidence=False)
+        return prediction
+
+    def transcribe_with_evidence(self, waveform):
+        """Return private acoustic evidence alongside the unchanged greedy text.
+
+        Evidence stays inside the local pipeline; it is not a JSON response or
+        a persisted recording field. Both outputs use the same model forward.
+        """
+        return self._transcribe(waveform, evidence=True)
+
+    @torch.inference_mode()
+    def _transcribe(self, waveform, *, evidence):
         if not self.ready:
             raise RuntimeError('Model is not ready')
         if not self.lock.acquire(blocking=False):
@@ -144,10 +156,12 @@ class Engine:
             if not torch.isfinite(logits).all():
                 raise RuntimeError('Non-finite model output')
             text, jamo, ids = decode(logits[0, :length].argmax(-1).cpu().tolist(), self.tokens)
+            acoustic = {'log_probs': logits[0, :length].float().log_softmax(-1).cpu(),
+                        'tokens': dict(self.tokens)} if evidence else None
             elapsed = time.perf_counter() - started
-            return {'text': text, 'jamo': jamo, 'token_ids': ids, 'frames': length,
-                    'audio_seconds': len(waveform) / SAMPLE_RATE, 'inference_seconds': elapsed,
-                    'uncomposed_jamo': sum(0x1100 <= ord(ch) <= 0x11ff for ch in text)}
+            return ({'text': text, 'jamo': jamo, 'token_ids': ids, 'frames': length,
+                     'audio_seconds': len(waveform) / SAMPLE_RATE, 'inference_seconds': elapsed,
+                     'uncomposed_jamo': sum(0x1100 <= ord(ch) <= 0x11ff for ch in text)}, acoustic)
         finally:
             self.busy = False
             self.lock.release()

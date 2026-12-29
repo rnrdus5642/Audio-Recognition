@@ -32,6 +32,9 @@ class FakeEngine:
         return {'text': self.text, 'jamo': '책', 'audio_seconds': len(waveform) / 16000,
                 'inference_seconds': 0.01}
 
+    def transcribe_with_evidence(self, waveform):
+        return self.transcribe(waveform), None
+
 
 class LiveApiTests(unittest.TestCase):
     def setUp(self):
