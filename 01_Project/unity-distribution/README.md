@@ -1,6 +1,9 @@
 # 오디오 정답 처리 패키지 배포 원본
 
-현재 배포 원본은 `com.domicube.phoneme-matching/`, 버전은 **0.9.3-preview.2**입니다. 10초 입력 마감과 최종 판정을 분리하고, 기존 음량 기준 미달 창을 추론 전에 생략합니다. 웹 단어 후보 판정 v7의 불완전 자모 및 명사 조사 처리를 유지합니다. Music·Dinosaurs·Flower의 연결·검증 기록은 [입력 마감 분리](../docs/UNITY_INPUT_FINALIZATION_2026-11-26.md)를 참조하세요. 기존 실행 파일은 다시 빌드해야 변경이 반영됩니다.
+배포 원본은 `com.domicube.phoneme-matching/`입니다. 버전은 해당 브랜치의 [package.json](com.domicube.phoneme-matching/package.json)을 확인하세요.
+2026-12-29에 로컬 `main`에 통합한 소스는 `0.9.4-preview.9`입니다. [12월 23일의 브랜치와 콘텐츠별 적용 기록](../docs/EXPERIMENT_HISTORY.md#12월-23일에-확인한-버전)은 당시 버전을 나타냅니다. 이 패키지는 [응답 분류](com.domicube.phoneme-matching/Documentation~/Silero-VAD.md)와 메인 씬의 선택 설치를 지원합니다.
+
+`0.9.3-preview.1`에서 기존 음량 기준에 미달하는 창을 추론 전에 생략하도록 바꿨고, `0.9.3-preview.2`에서 10초 입력 마감과 최종 판정을 분리했습니다. 웹 단어 후보 판정 v7의 불완전 자모 및 명사 조사 처리를 유지합니다. Music·Dinosaurs·Flower의 연결·검증 기록은 [입력 마감 분리](../docs/UNITY_INPUT_FINALIZATION_2026-11-26.md)를 참조하세요. 기존 실행 파일은 다시 빌드해야 변경이 반영됩니다.
 최종 3에포크 모델과 웹 후처리 v7을 사용하는 패키지의 소스, README, CHANGELOG, 테스트를 함께 보관합니다. 기존 Music·Dinosaurs·Flower 정답 설정을 읽을 수 있습니다. 모델은 이전과 같은 문서 공용 파일을 재사용하며 재학습·모델 다운로드는 필요 없습니다.
 `../unity/Packages/com.domicube.phoneme-matching`는 이전 실험 작업 공간이며 현재 배포 원본이 아닙니다.
 
@@ -11,7 +14,7 @@
 - Unity 2022.3 / Sentis 1.2.0-exp.2, Windows PC 및 PC 연결 VR을 대상으로 합니다.
 - `Tools > 오디오 정답 처리 기능`의 초기 세팅·음성 테스트·정답 단어 설정을 사용합니다.
 - 모델은 현재 Windows 사용자의 `문서/오디오정답처리/Models`에서 콘텐츠들이 공유합니다.
-- 초기 세팅은 중앙 진행창을 표시하고 빌드 시작 씬을 구성합니다. 빌드 앱은 모델이 없으면 첫 실행에서 자동 설치합니다.
+- 초기 세팅은 중앙 진행창을 표시합니다. 기본 준비 씬에서는 모델이 없으면 첫 실행에 설치합니다. Music처럼 `installInMainScene`을 켠 프로젝트는 [메인 씬의 설치 버튼](com.domicube.phoneme-matching/README.md)을 사용합니다.
 - 정상 설치 기록이 있는 앱 재실행은 파일 정보만 확인합니다. 초기 세팅 메뉴를 다시 누르면 전체 SHA-256을 검사합니다.
 - 정답 목록은 각 Unity 프로젝트에 보관합니다. 추론 모델·녹음·학습 데이터는 이 패키지에 포함하지 않습니다.
 
