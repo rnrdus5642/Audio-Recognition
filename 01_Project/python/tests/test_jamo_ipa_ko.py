@@ -80,6 +80,12 @@ class TestHangulToIpaPhonemes:
         assert hangul_to_ipa_phonemes("강 아") == ["k", "a", "ŋ", "a"]
         assert hangul_to_ipa_phonemes("사과!") == ["s", "a", "k", "w", "a"]
 
+    def test_incomplete_modern_jamo_preserve_all_remaining_sounds(self) -> None:
+        assert hangul_to_ipa_phonemes("ᅵᆯ로폰채") == ["i", "l", "ɾ", "o", "pʰ", "o", "n", "tɕʰ", "ɛ"]
+        assert hangul_to_ipa_phonemes("ᄉᆯ") == ["s", "l"]
+        assert hangul_to_ipa_phonemes("책ᄉ") == ["tɕʰ", "ɛ", "k̚", "s"]
+        assert hangul_to_ipa_phonemes("ᄉ") == ["s"]
+
     def test_empty_input(self) -> None:
         assert hangul_to_ipa_phonemes("") == []
         assert hangul_to_ipa_phonemes("   ") == []
