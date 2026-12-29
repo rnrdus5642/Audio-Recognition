@@ -1,8 +1,21 @@
 # 현재 모델과 보존 실험
 
-2026-11-02 기준. **현재 공개 배포 모델은 원문 철자 기반 HuBERT 69자모 모델의 최종 3에포크 선택본**입니다.
+2026-12-29 기준. **현재 공개 배포 모델은 원문 철자 기반 HuBERT 69자모 모델의 최종 3에포크 선택본**입니다.
 학습·최종 테스트는 완료됐으며, 과거 글자 모델이나 발음형 자모 모델과 구분합니다.
 [전체 모델 보고서](../01_Project/docs/CHILD_ORTHOGRAPHIC_MODEL_2026-11-02.md)와 [공개 Release](https://github.com/rnrdus5642/Audio-Recognition/releases/tag/model-v4-child-jamo-epoch3-sentis1)를 참고하세요.
+
+## 3세 연구와 운영 결정 · 2026년 12월 29일
+
+[일곱 조건의 결과와 유지 결정](../01_Project/docs/AGE3_RESEARCH_2026-12-29.md)에 따라 Unity의 기존 HuBERT Huge 3에포크 모델과 단어 판정 v7을 유지합니다. 12월 28일에 최종 평가를 마쳤습니다. 데이터 추가 확보, 추가 라벨 검증과 후속 학습은 보류합니다.
+
+| 로컬 실험 폴더 | 보관 내용 |
+|---|---|
+| `huge-jamo-v2-20261224/` | 기존 모델과 v2를 같은 평가 목록에서 비교한 `main/comparison.json` |
+| `huge-jamo-age3-balance-20261224/` | 아동별·연령별 학습 가중치 비교 `comparison.md` |
+| `huge-jamo-v2-speaker07-audit-20261226/` | 한 아동의 722건 분석 `report.md` |
+| `huge-jamo-age3-research-20261226/` | 최종 집계 `REPORT.md`와 12월 29일 종합본 `age3-study-2026-12-29.html`, `output/pdf/age3-study-2026-12-29.pdf` |
+
+위 경로는 실험을 수행한 PC의 보관 위치입니다. 개별 전사와 원음은 Git에 포함하지 않습니다.
 
 ## 경량화 실험 — 2026-12-04 후속 작업 보류
 
